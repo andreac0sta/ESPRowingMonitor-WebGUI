@@ -1,0 +1,32 @@
+<div class="cell half left" data-metric="time">
+    <span class="value">{{ elapseTime() | secondsToTime: "pace" }}</span>
+</div>
+<div class="cell half" data-metric="strokeRate">
+    <span class="value">{{ rowingData().strokeRate | roundNumber }}</span>
+    <span class="unit">s/m</span>
+</div>
+
+<div class="cell big" data-metric="pace">
+    <span class="value">{{ 500 / rowingData().speed | secondsToTime: "pace" }}</span>
+    <span class="unit">/500m</span>
+</div>
+
+<div class="cell divider" data-metric="distance">
+    <span class="value">{{ distanceMeters() | number: "1.0-0" }}</span>
+    <span class="unit">m</span>
+</div>
+
+<div class="cell" data-metric="averagePace">
+    <span class="value">{{ averagePace() }}</span>
+    <span class="unit stack"><span>ave</span><span>/500m</span></span>
+</div>
+
+<div class="cell" data-metric="distPerStroke">
+    <span class="value">{{ rowingData().distPerStroke | number: "1.0-1" }}</span>
+    <span class="unit">m/stk</span>
+</div>
+
+<div class="cell" data-metric="projectedDistance">
+    <span class="value">{{ projectedDistance() ?? "--" }}</span>
+    <span class="unit stack"><span>projected m</span><span>30:00</span></span>
+</div>

@@ -1,5 +1,5 @@
 import { BreakpointObserver } from "@angular/cdk/layout";
-import { signal, WritableSignal } from "@angular/core";
+import { DebugElement, signal, WritableSignal } from "@angular/core";
 import { ComponentFixture, TestBed } from "@angular/core/testing";
 import { BehaviorSubject, Observable, of } from "rxjs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -22,6 +22,7 @@ import { MetricsService } from "../../common/services/metrics.service";
 import { SessionManagerService } from "../../common/services/session-manager.service";
 import { UtilsService } from "../../common/services/utils.service";
 
+import { Concept2DisplayComponent } from "./concept2-display/concept2-display.component";
 import {
     DASHBOARD_TILE_DEFINITIONS,
     DashboardTileDefinition,
@@ -714,69 +715,22 @@ describe("DashboardComponent", (): void => {
     });
 
     describe("as part of template rendering", (): void => {
-        it("should render tiles based on layout config", (): void => {
+        it("should render the Concept2 style display instead of the tile grid", (): void => {
             fixture.detectChanges();
 
-            const tiles = fixture.nativeElement.querySelectorAll(".dashboard .tile");
-
-            expect(tiles.length).toBe(DEFAULT_LANDSCAPE_LAYOUT.tiles.length);
+            expect(fixture.nativeElement.querySelector("app-concept2-display")).toBeTruthy();
+            expect(fixture.nativeElement.querySelector(".dashboard .tile")).toBeNull();
         });
 
-        it("should render force curve tile component for ForceCurve tile type", (): void => {
+        it("should pass rowing data and elapsed time to the display", (): void => {
             fixture.detectChanges();
 
-            const forceCurveTile = fixture.nativeElement.querySelector(
-                ".tile[data-tile-type='forceCurve'] app-force-curve-tile",
-            );
+            const display = fixture.debugElement.query(
+                (element: DebugElement): boolean => element.name === "app-concept2-display",
+            ).componentInstance as Concept2DisplayComponent;
 
-            expect(forceCurveTile).toBeTruthy();
-        });
-
-        it("should render metric tile components for metric tile types", (): void => {
-            fixture.detectChanges();
-
-            const distanceTile = fixture.nativeElement.querySelector(
-                ".tile[data-tile-type='distance'] app-distance-tile",
-            );
-
-            expect(distanceTile).toBeTruthy();
-        });
-
-        it("should apply grid positioning styles from tile config", (): void => {
-            fixture.detectChanges();
-
-            const firstTile = fixture.nativeElement.querySelector(".dashboard .tile");
-
-            expect(firstTile).toBeTruthy();
-            expect(firstTile.style.gridRow).toBeTruthy();
-            expect(firstTile.style.gridColumn).toBeTruthy();
-        });
-
-        it("should update tiles when layout config changes", (): void => {
-            fixture.detectChanges();
-
-            configSubject.next({
-                ...configSubject.value,
-                display: {
-                    ...configSubject.value.display,
-                    layout: {
-                        ...configSubject.value.display.layout,
-                        landscape: {
-                            tiles: [
-                                {
-                                    id: "distance",
-                                    position: { rowStart: 1, columnStart: 1, rowSpan: 1, columnSpan: 1 },
-                                },
-                            ],
-                        },
-                    },
-                },
-            });
-            fixture.detectChanges();
-
-            const tiles = fixture.nativeElement.querySelectorAll(".dashboard .tile");
-
-            expect(tiles.length).toBe(1);
+            expect(display.rowingData()).toEqual(component.rowingData());
+            expect(display.elapseTime()).toBe(component.elapseTime());
         });
     });
 

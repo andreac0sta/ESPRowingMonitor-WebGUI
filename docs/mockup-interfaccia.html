@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup interfaccia stile Concept2</title>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; background: #000; color: #fff; font-family: Roboto, "Helvetica Neue", sans-serif; }
+    body { display: flex; flex-direction: column; height: 100vh; height: 100dvh; max-width: 480px; margin: 0 auto; }
+
+    .toolbar { height: 48px; flex: none; display: flex; align-items: center; gap: 22px; padding: 0 16px; background: #111; color: #9ab; font-size: 14px; border-bottom: 1px solid #333; }
+    .toolbar .spacer { flex: 1; }
+
+    .screen { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: 1fr 1.9fr 1fr 1fr 1fr 1fr; min-height: 0; }
+    .cell { container-type: size; display: flex; align-items: center; justify-content: center; gap: 0.25em; border-bottom: 1px solid #333; min-height: 0; overflow: hidden; }
+    .cell.full { grid-column: 1 / span 2; }
+    .cell.left { border-right: 1px solid #333; }
+    .cell.divider { border-bottom: 4px solid #666; }
+
+    .value { white-space: nowrap; font-weight: 500; font-variant-numeric: tabular-nums; line-height: 1; font-size: min(62cqh, 22cqw); }
+    .full .value { font-size: min(62cqh, 30cqw); }
+    .big .value { font-size: min(78cqh, 40cqw); }
+    .unit { color: #aaa; font-size: min(16cqh, 6cqw); line-height: 1.1; align-self: flex-end; padding-bottom: 0.9em; }
+    .unit.stack { display: flex; flex-direction: column; }
+</style>
+</head>
+<body>
+    <div class="toolbar"><span>&#9679; BT</span><span>&#9873; Logbook</span><span>&#9654; Start</span><span class="spacer"></span><span>14:52</span></div>
+
+    <main class="screen">
+        <div class="cell left"><span class="value">0:08</span></div>
+        <div class="cell"><span class="value">44</span><span class="unit">s/m</span></div>
+
+        <div class="cell full big"><span class="value">3:10</span><span class="unit">/500m</span></div>
+
+        <div class="cell full divider"><span class="value">16</span><span class="unit">m</span></div>
+
+        <div class="cell full"><span class="value">4:04.7</span><span class="unit stack"><span>ave</span><span>/500m</span></span></div>
+
+        <div class="cell full"><span class="value">16</span><span class="unit stack"><span>m/stk</span></span></div>
+
+        <div class="cell full"><span class="value">4737</span><span class="unit stack"><span>projected m</span><span>30:00</span></span></div>
+    </main>
+</body>
+</html>

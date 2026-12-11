@@ -1,0 +1,70 @@
+:host {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: 1fr 1.9fr 1fr 1fr 1fr 1fr;
+    height: calc(100% - 64px);
+    background: #000;
+    color: #fff;
+    font-family: Roboto, "Helvetica Neue", sans-serif;
+
+    @media (max-width: 599px), (max-height: 399px) {
+        height: calc(100% - 56px);
+    }
+}
+
+.cell {
+    container-type: size;
+    grid-column: 1 / span 2;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.25em;
+    min-height: 0;
+    overflow: hidden;
+    border-bottom: 1px solid #333;
+
+    &.half {
+        grid-column: auto;
+    }
+
+    &.left {
+        border-right: 1px solid #333;
+    }
+
+    &.divider {
+        border-bottom: 4px solid #666;
+    }
+}
+
+.value {
+    font-size: min(62cqh, 30cqw);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    white-space: nowrap;
+
+    .half & {
+        font-size: min(62cqh, 22cqw);
+    }
+
+    .big & {
+        font-size: min(78cqh, 40cqw);
+    }
+}
+
+.unit {
+    align-self: flex-end;
+    padding-bottom: 0.9em;
+    color: #aaa;
+    font-size: min(16cqh, 6cqw);
+    line-height: 1.1;
+
+    .half & {
+        font-size: min(16cqh, 9cqw);
+    }
+
+    &.stack {
+        display: flex;
+        flex-direction: column;
+    }
+}

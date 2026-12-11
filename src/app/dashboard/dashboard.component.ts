@@ -1,5 +1,4 @@
 import { BreakpointObserver, BreakpointState } from "@angular/cdk/layout";
-import { NgComponentOutlet } from "@angular/common";
 import {
     AfterViewInit,
     ChangeDetectionStrategy,
@@ -28,6 +27,7 @@ import { MetricsService } from "../../common/services/metrics.service";
 import { SessionManagerService } from "../../common/services/session-manager.service";
 import { UtilsService } from "../../common/services/utils.service";
 
+import { Concept2DisplayComponent } from "./concept2-display/concept2-display.component";
 import {
     DASHBOARD_TILE_DEFINITIONS,
     DashboardContext,
@@ -97,7 +97,7 @@ interface ScreenOrientationWithLock extends ScreenOrientation {
     templateUrl: "./dashboard.component.html",
     styleUrls: ["./dashboard.component.scss"],
     changeDetection: ChangeDetectionStrategy.OnPush,
-    imports: [SettingsBarComponent, NgComponentOutlet],
+    imports: [SettingsBarComponent, Concept2DisplayComponent],
 })
 export class DashboardComponent implements AfterViewInit, OnDestroy {
     readonly elapseTime: Signal<number> = this.sessionManager.elapsedTime;
