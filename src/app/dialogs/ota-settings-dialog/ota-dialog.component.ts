@@ -1,13 +1,5 @@
 import { DecimalPipe } from "@angular/common";
-import {
-    ChangeDetectionStrategy,
-    Component,
-    computed,
-    Inject,
-    signal,
-    Signal,
-    WritableSignal,
-} from "@angular/core";
+import { Component, computed, inject, Signal, signal, WritableSignal } from "@angular/core";
 import { MatButton } from "@angular/material/button";
 import {
     MAT_DIALOG_DATA,
@@ -29,13 +21,18 @@ import { SecondsToTimePipe } from "../../../common/utils/seconds-to-time.pipe";
 import { OtaResultDialogComponent } from "./ota-result-dialog.component";
 import { OtaService } from "./ota.service";
 
-const fullMessage: { [key: string]: string } = {
+interface IOtaDialogData {
+    firmwareSize: number;
+    file: File;
+}
+
+const otaErrorMessages: Readonly<Partial<Record<string, string>>> = {
     timeOut: "Request has timed out, probably device has disconnected",
     checksumError: "Invalid firmware file",
     incorrectFirmwareSize: "Invalid firmware file",
     internalStorageError: "Invalid firmware file",
-    default: "Unknown error occurred",
 };
+const defaultOtaErrorMessage = "Unknown error occurred";
 
 enum UpdateState {
     Starting,
@@ -48,8 +45,7 @@ enum UpdateState {
 @Component({
     selector: "app-ota-dialog",
     templateUrl: "./ota-dialog.component.html",
-    styleUrls: ["./ota-dialog.component.scss"],
-    changeDetection: ChangeDetectionStrategy.OnPush,
+    styleUrl: "./ota-dialog.component.scss",
     imports: [
         MatProgressBar,
         MatDialogTitle,
@@ -63,29 +59,26 @@ enum UpdateState {
     providers: [OtaService],
 })
 export class OtaDialogComponent {
+    private readonly snack: MatSnackBar = inject(MatSnackBar);
+    private readonly dialogRef: MatDialogRef<OtaDialogComponent> =
+        inject<MatDialogRef<OtaDialogComponent>>(MatDialogRef);
+    private readonly dialog: MatDialog = inject(MatDialog);
+    private readonly otaService: OtaService = inject(OtaService);
+    readonly data: IOtaDialogData = inject<IOtaDialogData>(MAT_DIALOG_DATA);
+
     readonly UpdateState: typeof UpdateState = UpdateState;
     readonly progress: Signal<number>;
     readonly updateState: Signal<UpdateState>;
     readonly uploadSpeed: Signal<number>;
 
-    private _updateState: WritableSignal<UpdateState> = signal(UpdateState.Starting);
+    private readonly _updateState: WritableSignal<UpdateState> = signal(UpdateState.Starting);
     private startTime: number = Date.now();
 
-    constructor(
-        private snack: MatSnackBar,
-        private dialogRef: MatDialogRef<OtaDialogComponent>,
-        private dialog: MatDialog,
-        private otaService: OtaService,
-        @Inject(MAT_DIALOG_DATA)
-        public data: {
-            firmwareSize: number;
-            file: File;
-        },
-    ) {
+    constructor() {
         this.progress = computed((): number => this.otaService.progress() / 1000);
         this.uploadSpeed = computed((): number => this.progress() / ((Date.now() - this.startTime) / 1000));
         this.updateState = computed((): UpdateState =>
-            this.progress() === data.firmwareSize ? UpdateState.Installing : this._updateState(),
+            this.progress() === this.data.firmwareSize ? UpdateState.Installing : this._updateState(),
         );
         this.initOta();
         this.startTime = Date.now();
@@ -113,11 +106,11 @@ export class OtaDialogComponent {
             if (e instanceof OtaError) {
                 this.openOtaResultDialog(
                     e.name.pascalCaseToSentence(),
-                    fullMessage[e.message.toFirstLowerCase()] ?? fullMessage.default,
+                    otaErrorMessages[e.message.toFirstLowerCase()] ?? defaultOtaErrorMessage,
                 );
             } else {
                 console.error(e);
-                this.openOtaResultDialog("Abort error", fullMessage.default);
+                this.openOtaResultDialog("Abort error", defaultOtaErrorMessage);
             }
         }
         this.dialogRef.close();
@@ -140,11 +133,11 @@ export class OtaDialogComponent {
             if (e instanceof OtaError) {
                 this.openOtaResultDialog(
                     e.name.pascalCaseToSentence(),
-                    fullMessage[e.message.toFirstLowerCase()] ?? fullMessage.default,
+                    otaErrorMessages[e.message.toFirstLowerCase()] ?? defaultOtaErrorMessage,
                 );
             } else {
                 console.error(e);
-                this.openOtaResultDialog("Update error", fullMessage.default);
+                this.openOtaResultDialog("Update error", defaultOtaErrorMessage);
             }
             this.dialogRef.close();
             this.startTime = Date.now();

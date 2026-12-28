@@ -1,4 +1,7 @@
+import { TestbedHarnessEnvironment } from "@angular/cdk/testing/testbed";
 import { ComponentFixture, TestBed } from "@angular/core/testing";
+import { MatButtonHarness } from "@angular/material/button/testing";
+import { ChartTypeRegistry, TooltipItem } from "chart.js";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { ILap, ISessionStroke } from "../../models/session-analysis.interfaces";
@@ -21,6 +24,7 @@ const createMockStrokes = (count: number): Array<ISessionStroke> =>
         heartRate: undefined,
         peakForce: 350,
         peakForcePositionNorm: 50,
+        avgForce: 190,
         driveLength: 1.3,
         handleForces: [100, 200, 350, 200, 100],
     }));
@@ -103,9 +107,10 @@ describe("SessionStrokesComponent", (): void => {
         it("should build single stroke force curve from current stroke", (): void => {
             const chartData = component.singleStrokeForceCurve();
 
-            expect(chartData.datasets).toHaveLength(2);
+            expect(chartData.datasets).toHaveLength(3);
             expect(chartData.datasets[0].data).toHaveLength(5);
             expect(chartData.datasets[1].label).toBe("Peak Position");
+            expect(chartData.datasets[2].label).toBe("Pull Force");
         });
 
         it("should update single stroke force curve when index changes", (): void => {
@@ -141,6 +146,33 @@ describe("SessionStrokesComponent", (): void => {
             expect(points[1].y).toBe(350);
         });
 
+        it("should draw the pull force average as a horizontal line across the curve", (): void => {
+            const chartData = component.singleStrokeForceCurve();
+            const points = chartData.datasets[2].data as Array<{ x: number; y: number }>;
+
+            expect(points).toEqual([
+                { x: 0, y: 190 },
+                { x: 4, y: 190 },
+            ]);
+        });
+
+        it("should exclude the peak and pull force markers from the single stroke tooltip", (): void => {
+            const datasets = component.singleStrokeForceCurve().datasets;
+            const filter = component.singleStrokeChartOptions().plugins?.tooltip?.filter as (
+                tooltipItem: TooltipItem<keyof ChartTypeRegistry>,
+            ) => boolean;
+            const tooltipItemFor = (label: string): TooltipItem<keyof ChartTypeRegistry> =>
+                ({
+                    datasetIndex: datasets.findIndex(
+                        (dataset: (typeof datasets)[number]): boolean => dataset.label === label,
+                    ),
+                }) as TooltipItem<keyof ChartTypeRegistry>;
+
+            expect(filter(tooltipItemFor("Force"))).toBe(true);
+            expect(filter(tooltipItemFor("Peak Position"))).toBe(false);
+            expect(filter(tooltipItemFor("Pull Force"))).toBe(false);
+        });
+
         it("should update highlight dataset when stroke index changes", (): void => {
             component.currentStrokeIndex.set(3);
             const chartData = component.continuousChartData();
@@ -158,7 +190,7 @@ describe("SessionStrokesComponent", (): void => {
 
         it("should set fixed Y scale based on max peak force", (): void => {
             const options = component.singleStrokeChartOptions();
-            const yScale = options.scales?.y as { min: number; max: number };
+            const yScale = options.scales?.["y"] as { min: number; max: number };
 
             expect(yScale.min).toBe(0);
             expect(yScale.max).toBeCloseTo(367.5);
@@ -177,11 +209,11 @@ describe("SessionStrokesComponent", (): void => {
     });
 
     describe("as part of template rendering", (): void => {
-        it("should render navigation buttons", (): void => {
-            const buttons = fixture.nativeElement.querySelectorAll("button[mat-icon-button]");
+        it("should render navigation buttons", async (): Promise<void> => {
+            const loader = TestbedHarnessEnvironment.loader(fixture);
 
-            // 2 nav buttons + 2 reset zoom buttons from session charts
-            expect(buttons.length).toBeGreaterThanOrEqual(2);
+            await loader.getHarness(MatButtonHarness.with({ selector: "[aria-label='Previous stroke']" }));
+            await loader.getHarness(MatButtonHarness.with({ selector: "[aria-label='Next stroke']" }));
         });
 
         it("should disable previous button at first stroke", (): void => {
@@ -271,6 +303,7 @@ describe("SessionStrokesComponent", (): void => {
                 endTime: 10,
                 duration: 10,
                 avgPower: 150,
+                avgForce: 210,
                 avgStrokeRate: 24,
                 avgSpeed: 2.5,
                 avgDistPerStroke: 10,
@@ -284,6 +317,7 @@ describe("SessionStrokesComponent", (): void => {
                 endTime: 22.5,
                 duration: 10,
                 avgPower: 155,
+                avgForce: 215,
                 avgStrokeRate: 24,
                 avgSpeed: 2.5,
                 avgDistPerStroke: 10,
@@ -317,6 +351,21 @@ describe("SessionStrokesComponent", (): void => {
             const lapMarkers = fixture.nativeElement.querySelectorAll(".lap-markers button");
 
             expect(lapMarkers.length).toBe(2);
+        });
+
+        it("should name each lap marker after its lap", (): void => {
+            fixture.componentRef.setInput("laps", mockLaps);
+            fixture.detectChanges();
+
+            const lapMarkers: Array<HTMLButtonElement> = Array.from(
+                fixture.nativeElement.querySelectorAll(".lap-markers button"),
+            );
+
+            expect(
+                lapMarkers.map((marker: HTMLButtonElement): string | null =>
+                    marker.getAttribute("aria-label"),
+                ),
+            ).toEqual(mockLaps.map((lap: ILap): string => `Lap ${lap.lapNumber}`));
         });
 
         it("should not render lap markers when single lap", (): void => {

@@ -1,6 +1,6 @@
 <div>
     <h2 mat-dialog-title>Log Book</h2>
-    <app-dialog-close-button mat-dialog-close></app-dialog-close-button>
+    <app-dialog-close-button mat-dialog-close />
 </div>
 <div mat-dialog-content>
     <table
@@ -18,7 +18,7 @@
             >
             <mat-cell *matCellDef="let sessionData" class="date flex-col justify-center items-start">
                 <span>{{ sessionData.sessionId | date: "yyyy-MM-dd" }}</span>
-                <span style="font-size: 0.75rem">{{ sessionData.sessionId | date: "HH:mm:ss" }}</span>
+                <span class="session-time">{{ sessionData.sessionId | date: "HH:mm:ss" }}</span>
             </mat-cell>
         </ng-container>
         <ng-container matColumnDef="time">
@@ -48,21 +48,28 @@
         <ng-container matColumnDef="actions">
             <mat-header-cell *matHeaderCellDef class="actions justify-center">Actions</mat-header-cell>
             <mat-cell *matCellDef="let sessionData" class="actions justify-center">
-                <button (click)="openSession(sessionData.sessionId)" mat-icon-button>
+                <button
+                    aria-label="Open session analysis"
+                    type="button"
+                    (click)="openSession(sessionData.sessionId)"
+                    matIconButton
+                >
                     <mat-icon>bar_chart</mat-icon>
                 </button>
                 <button
+                    aria-label="Download session"
+                    type="button"
                     [matMenuTriggerFor]="menu"
                     [matMenuTriggerData]="{ sessionId: sessionData.sessionId }"
-                    mat-icon-button
+                    matIconButton
                 >
                     <mat-icon>download</mat-icon>
                 </button>
                 @if (hasApiKey && !uploadedSessionIds().has(sessionData.sessionId)) {
                     <button
-                        mat-icon-button
+                        type="button"
+                        matIconButton
                         matTooltip="Upload to Intervals.icu"
-                        matTooltipShowDelay="1000"
                         [disabled]="uploadingSessionId() === sessionData.sessionId"
                         (click)="uploadToIntervals(sessionData.sessionId)"
                         aria-label="Upload to Intervals.icu"
@@ -70,33 +77,49 @@
                         <mat-icon>cloud_upload</mat-icon>
                     </button>
                 }
-                <button class="delete-button" (click)="deleteSession(sessionData.sessionId)" mat-icon-button>
+                <button
+                    aria-label="Delete session"
+                    type="button"
+                    class="delete-button"
+                    (click)="deleteSession(sessionData.sessionId)"
+                    matIconButton
+                >
                     <mat-icon>delete</mat-icon>
                 </button>
             </mat-cell>
         </ng-container>
-        <mat-header-row *matHeaderRowDef="displayedColumns"></mat-header-row>
-        <mat-row *matRowDef="let sessionData; columns: displayedColumns"></mat-row>
+        <mat-header-row *matHeaderRowDef="displayedColumns" />
+        <mat-row *matRowDef="let sessionData; columns: displayedColumns" />
     </table>
 </div>
 
 <div mat-dialog-actions align="start">
-    <button mat-raised-button [disabled]="importExportProgress() !== undefined" (click)="export()">
+    <button
+        type="button"
+        matButton="elevated"
+        [disabled]="importExportProgress() !== undefined"
+        (click)="export()"
+    >
         Export
     </button>
-    <button mat-raised-button [disabled]="importExportProgress() !== undefined" (click)="fileInput.click()">
+    <button
+        type="button"
+        matButton="elevated"
+        [disabled]="importExportProgress() !== undefined"
+        (click)="fileInput.click()"
+    >
         Import
     </button>
     <input #fileInput hidden accept="application/json" type="file" id="file" (change)="import($event)" />
     @if (importExportProgress() !== undefined) {
-        <mat-progress-bar [value]="importExportProgress()" mode="determinate" value="40"></mat-progress-bar>
+        <mat-progress-bar [value]="importExportProgress()" mode="determinate" />
     }
 </div>
 
 <mat-menu #menu="matMenu">
     <ng-template matMenuContent let-sessionId="sessionId">
-        <button mat-menu-item (click)="exportToJson(sessionId)">JSON</button>
-        <button mat-menu-item (click)="exportToFit(sessionId)">FIT (Strava)</button>
-        <button mat-menu-item (click)="exportToCsv(sessionId)">CSV</button>
+        <button type="button" mat-menu-item (click)="exportToJson(sessionId)">JSON</button>
+        <button type="button" mat-menu-item (click)="exportToFit(sessionId)">FIT (Strava)</button>
+        <button type="button" mat-menu-item (click)="exportToCsv(sessionId)">CSV</button>
     </ng-template>
 </mat-menu>

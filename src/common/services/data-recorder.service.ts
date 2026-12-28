@@ -1,4 +1,4 @@
-import { Injectable } from "@angular/core";
+import { Service } from "@angular/core";
 import { Dexie, IndexableTypePart, liveQuery } from "dexie";
 import { exportDB, ExportProgress, importInto, peakImportFile } from "dexie-export-import";
 import { ImportProgress } from "dexie-export-import/dist/import";
@@ -19,11 +19,10 @@ import {
 } from "../database.interfaces";
 import { appDB } from "../utils/app-database";
 import { createSessionFitFile } from "../utils/fit-file/fit-file";
+import { computeMeanForce, computePeakForce } from "../utils/force-metrics";
 import { downloadFiles } from "../utils/utility.functions";
 
-@Injectable({
-    providedIn: "root",
-})
+@Service()
 export class DataRecorderService {
     private _sessionId: number = Date.now();
 
@@ -158,7 +157,7 @@ export class DataRecorderService {
         const exportSession = await this.buildExportSession(sessionId);
         const fitData = createSessionFitFile(exportSession);
 
-        return new Blob([fitData as ArrayBuffer], { type: "application/vnd.ant.fit" });
+        return new Blob([fitData], { type: "application/vnd.ant.fit" });
     }
 
     async exportSessionToFit(sessionId: number): Promise<void> {
@@ -266,7 +265,7 @@ export class DataRecorderService {
             "Tables:",
             importMeta.data.tables
                 .map(
-                    (table: { name: string; schema: string; rowCount: number }): string =>
+                    (table: { name: string; rowCount: number }): string =>
                         `${table.name} (${table.rowCount} rows)`,
                 )
                 .join("\n\t"),
@@ -308,6 +307,7 @@ export class DataRecorderService {
             "Drag Factor",
             "Peak Force (N)",
             "Peak Force Position (%)",
+            "Pull Force (N)",
             "Handle Forces (N)",
         ].join(",");
 
@@ -356,6 +356,7 @@ export class DataRecorderService {
                 data.dragFactor.toString(),
                 handleForce.peakForce.toFixed(2),
                 handleForce.peakForcePositionNorm.toFixed(1),
+                computeMeanForce(handleForce.handleForces).toFixed(2),
                 handleForcesFormatted,
             ].join(",");
 
@@ -425,25 +426,8 @@ export class DataRecorderService {
 
                 const handleForces: Record<number, IExportHandleForces> = {};
                 for (const entity of handleForcesEntities) {
-                    const { peakForce, peakForceIndex }: { peakForce: number; peakForceIndex: number } =
-                        entity.handleForces.reduce(
-                            (
-                                accumulator: { peakForce: number; peakForceIndex: number },
-                                force: number,
-                                index: number,
-                            ): { peakForce: number; peakForceIndex: number } =>
-                                force > accumulator.peakForce
-                                    ? { peakForce: force, peakForceIndex: index }
-                                    : accumulator,
-                            { peakForce: 0, peakForceIndex: 0 },
-                        );
-
                     handleForces[entity.strokeId] = {
-                        peakForce,
-                        peakForcePositionNorm:
-                            entity.handleForces.length > 1
-                                ? (peakForceIndex / (entity.handleForces.length - 1)) * 100
-                                : 0,
+                        ...computePeakForce(entity.handleForces),
                         driveLength: entity.driveLength,
                         handleForces: entity.handleForces,
                     };

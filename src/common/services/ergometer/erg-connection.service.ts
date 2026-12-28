@@ -1,4 +1,4 @@
-import { Injectable } from "@angular/core";
+import { inject, Service } from "@angular/core";
 import { MatSnackBar } from "@angular/material/snack-bar";
 import { filter, fromEvent, Observable, skip, startWith, take, takeUntil } from "rxjs";
 
@@ -26,23 +26,34 @@ import { ConfigManagerService } from "../config-manager.service";
 import { ErgConnections } from "./erg-connection";
 import { getBaseMetricCharacteristic } from "./erg.utilities";
 
-@Injectable({
-    providedIn: "root",
-})
+@Service()
 export class ErgConnectionService extends ErgConnections {
-    get bluetoothDevice(): BluetoothDevice | undefined {
-        return this._bluetoothDevice;
-    }
+    private readonly configManager: ConfigManagerService = inject(ConfigManagerService);
+    private readonly snackBar: MatSnackBar = inject(MatSnackBar);
 
     private _bluetoothDevice: BluetoothDevice | undefined;
 
     private cancellationToken: AbortController = new AbortController();
 
-    constructor(
-        private configManager: ConfigManagerService,
-        private snackBar: MatSnackBar,
-    ) {
-        super();
+    private disconnectHandler = async (event: Event): Promise<void> => {
+        const device: BluetoothDevice = event.target as BluetoothDevice;
+        this._bluetoothDevice = device;
+
+        this.reconnect();
+
+        this.snackBar.open("Ergometer Monitor disconnected", "Dismiss");
+    };
+
+    private reconnectHandler: (event: BluetoothAdvertisingEvent) => void = (
+        event: BluetoothAdvertisingEvent,
+    ): void => {
+        this.cancellationToken.abort();
+
+        this.connect(event.device);
+    };
+
+    get bluetoothDevice(): BluetoothDevice | undefined {
+        return this._bluetoothDevice;
     }
 
     async connectToBattery(
@@ -344,21 +355,4 @@ export class ErgConnectionService extends ErgConnections {
             }
         }
     }
-
-    private disconnectHandler = async (event: Event): Promise<void> => {
-        const device: BluetoothDevice = event.target as BluetoothDevice;
-        this._bluetoothDevice = device;
-
-        this.reconnect();
-
-        this.snackBar.open("Ergometer Monitor disconnected", "Dismiss");
-    };
-
-    private reconnectHandler: (event: BluetoothAdvertisingEvent) => void = (
-        event: BluetoothAdvertisingEvent,
-    ): void => {
-        this.cancellationToken.abort();
-
-        this.connect(event.device);
-    };
 }

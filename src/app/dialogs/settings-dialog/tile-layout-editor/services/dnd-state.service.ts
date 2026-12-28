@@ -1,4 +1,4 @@
-import { computed, Injectable, Signal, signal, WritableSignal } from "@angular/core";
+import { computed, Service, signal, Signal, WritableSignal } from "@angular/core";
 import { Observable, Subject } from "rxjs";
 
 import { PlacedTile, TileDefinition } from "../utils/tile-layout.interfaces";
@@ -32,7 +32,7 @@ export interface TileDragDropResult {
  * Drop results are emitted via the {@link drop$} observable; the grid
  * subscribes and re-emits via its `tileDrop` output.
  */
-@Injectable()
+@Service({ autoProvided: false })
 export class DndStateService {
     /**
      * Committed (non-preview) tiles. Kept in sync with the grid's `tiles` input
@@ -52,6 +52,12 @@ export class DndStateService {
     readonly tileDefinitions: WritableSignal<ReadonlyArray<TileDefinition>> = signal<
         ReadonlyArray<TileDefinition>
     >([]);
+
+    /**
+     * Blocks every drag entry point. Kept in sync with the grid's `dndDisabled`
+     * input by an effect in `TileGridComponent`.
+     */
+    readonly isInteractionDisabled: WritableSignal<boolean> = signal<boolean>(false);
 
     readonly displayTiles: Signal<Array<PlacedTile>> = computed(
         (): Array<PlacedTile> => this.previewOverride() ?? this.committedTiles(),

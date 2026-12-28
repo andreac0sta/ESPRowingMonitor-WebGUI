@@ -1,5 +1,5 @@
 import { DecimalPipe } from "@angular/common";
-import { ChangeDetectionStrategy, Component, computed, input, InputSignal, Signal } from "@angular/core";
+import { Component, computed, input, InputSignal, Signal } from "@angular/core";
 
 import { ICalculatedMetrics } from "../../../common/common.interfaces";
 import { MetricComponent } from "../metric/metric.component";
@@ -12,9 +12,8 @@ import { MetricComponent } from "../metric/metric.component";
             [icon]="icon()"
             [value]="(totalWorkKj() | number: '0.0-1') ?? '--'"
             unit="kJ"
-        ></app-metric>
+        />
     `,
-    changeDetection: ChangeDetectionStrategy.OnPush,
     imports: [MetricComponent, DecimalPipe],
 })
 export class TotalWorkTileComponent {

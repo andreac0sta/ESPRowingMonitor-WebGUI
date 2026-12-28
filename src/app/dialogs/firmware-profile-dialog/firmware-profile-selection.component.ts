@@ -1,10 +1,10 @@
 import { HttpEvent, HttpEventType, HttpResponse } from "@angular/common/http";
-import { ChangeDetectionStrategy, Component, Inject, signal, WritableSignal } from "@angular/core";
+import { Component, inject, signal, WritableSignal } from "@angular/core";
 import { MAT_BOTTOM_SHEET_DATA, MatBottomSheetRef } from "@angular/material/bottom-sheet";
 import { MatButton } from "@angular/material/button";
 import { MatIcon } from "@angular/material/icon";
-import { MatListModule, MatSelectionListChange } from "@angular/material/list";
-import { MatProgressBarModule } from "@angular/material/progress-bar";
+import { MatListOption, MatSelectionList, MatSelectionListChange } from "@angular/material/list";
+import { MatProgressBar } from "@angular/material/progress-bar";
 import { MatSnackBar } from "@angular/material/snack-bar";
 import { unzip } from "fflate/browser";
 import { firstValueFrom } from "rxjs";
@@ -17,12 +17,19 @@ import { FirmwareUpdateManagerService } from "../../../common/services/ergometer
 @Component({
     selector: "app-firmware-profile-selection",
     templateUrl: "./firmware-profile-selection.component.html",
-    styleUrls: ["./firmware-profile-selection.component.scss"],
-    changeDetection: ChangeDetectionStrategy.OnPush,
-    imports: [MatListModule, MatButton, MatIcon, MatListModule, MatProgressBarModule],
+    styleUrl: "./firmware-profile-selection.component.scss",
+    imports: [MatSelectionList, MatListOption, MatButton, MatIcon, MatProgressBar],
 })
 export class FirmwareProfileSelectionComponent {
-    readonly availableProfiles: Array<FirmwareAsset>;
+    private readonly firmwareUpdateManager: FirmwareUpdateManagerService = inject(
+        FirmwareUpdateManagerService,
+    );
+    private readonly snackBar: MatSnackBar = inject(MatSnackBar);
+    private readonly bottomSheetRef: MatBottomSheetRef<FirmwareProfileSelectionComponent> =
+        inject<MatBottomSheetRef<FirmwareProfileSelectionComponent>>(MatBottomSheetRef);
+    readonly data: Array<FirmwareAsset> = inject<Array<FirmwareAsset>>(MAT_BOTTOM_SHEET_DATA);
+
+    readonly availableProfiles: Array<FirmwareAsset> = this.data;
     readonly isLoading: WritableSignal<boolean> = signal(true);
     readonly isDownloading: WritableSignal<boolean> = signal(false);
     readonly downloadProgress: WritableSignal<number> = signal(0);
@@ -32,15 +39,6 @@ export class FirmwareProfileSelectionComponent {
     );
 
     readonly versionInfo: VersionInfo = versionInfo;
-
-    constructor(
-        private firmwareUpdateManager: FirmwareUpdateManagerService,
-        private snackBar: MatSnackBar,
-        private bottomSheetRef: MatBottomSheetRef<FirmwareProfileSelectionComponent>,
-        @Inject(MAT_BOTTOM_SHEET_DATA) public data: Array<FirmwareAsset>,
-    ) {
-        this.availableProfiles = data;
-    }
 
     onSelectionChange(event: MatSelectionListChange): void {
         const selected = event.options[0].value as FirmwareAsset;

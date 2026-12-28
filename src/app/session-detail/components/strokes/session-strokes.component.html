@@ -13,7 +13,8 @@
 
 <div class="navigation flex-row items-center gap-8">
     <button
-        mat-icon-button
+        type="button"
+        matIconButton
         (click)="onPrevious()"
         [disabled]="currentStrokeIndex() === 0"
         aria-label="Previous stroke"
@@ -35,14 +36,17 @@
                         type="button"
                         [style.left.%]="(lap.startIndex / maxIndex()) * 100"
                         (click)="onLapSelected(lap.lapNumber)"
-                        [matTooltip]="'Lap ' + lap.lapNumber"
+                        [matTooltip]="`Lap ${lap.lapNumber}`"
+                        [attr.aria-label]="`Lap ${lap.lapNumber}`"
+                        matTooltipShowDelay="0"
                     ></button>
                 }
             </div>
         }
     </div>
     <button
-        mat-icon-button
+        type="button"
+        matIconButton
         (click)="onNext()"
         [disabled]="currentStrokeIndex() === maxIndex()"
         aria-label="Next stroke"

@@ -1,4 +1,4 @@
-import { Injectable, Renderer2, RendererFactory2 } from "@angular/core";
+import { inject, Renderer2, RendererFactory2, Service } from "@angular/core";
 
 /**
  * Manages the visual drag preview element that follows the pointer during drag operations.
@@ -13,12 +13,16 @@ const RETURN_ANIMATION_DURATION_MS = 250;
 /** Z-index for the floating drag preview. */
 const DRAG_PREVIEW_Z_INDEX = "1000";
 
-@Injectable()
+export type StyleKeyframe = Keyframe & Partial<CSSStyleDeclaration>;
+
+@Service({ autoProvided: false })
 export class DragPreviewRenderer {
     private readonly renderer: Renderer2;
     private dragPreview: HTMLElement | undefined;
 
-    constructor(rendererFactory: RendererFactory2) {
+    constructor() {
+        const rendererFactory = inject(RendererFactory2);
+
         this.renderer = rendererFactory.createRenderer(null, null);
     }
 
@@ -76,7 +80,7 @@ export class DragPreviewRenderer {
         const easing = M3_EMPHASIZED_DECELERATE;
         const duration = RETURN_ANIMATION_DURATION_MS;
 
-        const fromKeyframe: Keyframe = {
+        const fromKeyframe: StyleKeyframe = {
             left: this.dragPreview.style.left,
             top: this.dragPreview.style.top,
             transform: this.dragPreview.style.transform || "scale(1.05)",
@@ -84,7 +88,7 @@ export class DragPreviewRenderer {
             height: `${currentHeight}px`,
         };
 
-        const toKeyframe: Keyframe = {
+        const toKeyframe: StyleKeyframe = {
             left: `${targetX - finalWidth / 2}px`,
             top: `${targetY - finalHeight / 2}px`,
             transform: "scale(1)",
@@ -120,8 +124,8 @@ export class DragPreviewRenderer {
 
     private buildStyleMorphKeyframes(
         targetStyle: "grid" | "palette" | undefined,
-        fromKeyframe: Keyframe,
-        toKeyframe: Keyframe,
+        fromKeyframe: StyleKeyframe,
+        toKeyframe: StyleKeyframe,
     ): void {
         if (!targetStyle || !this.dragPreview) {
             return;
@@ -132,13 +136,11 @@ export class DragPreviewRenderer {
         fromKeyframe.borderRadius = this.dragPreview.style.borderRadius;
 
         if (targetStyle === "grid") {
-            // apply grid tile colors via design tokens
             toKeyframe.backgroundColor = "var(--dnd-tile-bg)";
             toKeyframe.color = "var(--dnd-tile-color)";
             toKeyframe.borderRadius = "6px";
             toKeyframe.boxSizing = "border-box";
         } else if (targetStyle === "palette") {
-            // apply palette tile colors via design tokens
             toKeyframe.backgroundColor = "var(--dnd-palette-tile-bg)";
             toKeyframe.color = "var(--dnd-palette-tile-color)";
             toKeyframe.borderRadius = "16px";

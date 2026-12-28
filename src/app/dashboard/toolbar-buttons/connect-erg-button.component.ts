@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, Signal } from "@angular/core";
+import { Component, computed, inject, Signal } from "@angular/core";
 import { toSignal } from "@angular/core/rxjs-interop";
 import { MatIconButton } from "@angular/material/button";
 import { MatIcon } from "@angular/material/icon";
@@ -11,11 +11,12 @@ import { ErgConnectionService } from "../../../common/services/ergometer/erg-con
 @Component({
     selector: "app-connect-erg-button",
     templateUrl: "./connect-erg-button.component.html",
-    styleUrls: ["./connect-erg-button.component.scss"],
-    changeDetection: ChangeDetectionStrategy.OnPush,
+    styleUrl: "./connect-erg-button.component.scss",
     imports: [MatIcon, MatTooltip, MatIconButton],
 })
 export class ConnectErgButtonComponent {
+    private readonly ergConnectionService: ErgConnectionService = inject(ErgConnectionService);
+
     readonly BleConnectionStatusIcons: {
         connected: string;
         connecting: string;
@@ -36,9 +37,16 @@ export class ConnectErgButtonComponent {
         },
     );
 
-    readonly isBleAvailable: boolean = isSecureContext === true && navigator.bluetooth !== undefined;
+    readonly buttonLabel: Signal<string> = computed((): string => {
+        const connectionStatus: IErgConnectionStatus = this.ergConnectionStatus();
 
-    constructor(private ergConnectionService: ErgConnectionService) {}
+        return (
+            connectionStatus.deviceName ??
+            (connectionStatus.status === "searching" ? "Searching" : "Connect ESPRM")
+        );
+    });
+
+    readonly isBleAvailable: boolean = isSecureContext === true && navigator.bluetooth !== undefined;
 
     async ergoMonitorDiscovery(): Promise<void> {
         await this.ergConnectionService.discover();

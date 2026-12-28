@@ -1,19 +1,19 @@
 import {
     afterNextRender,
-    ChangeDetectionStrategy,
     Component,
     computed,
+    inject,
     Injector,
     input,
     InputSignal,
-    Signal,
     signal,
+    Signal,
     viewChild,
     WritableSignal,
 } from "@angular/core";
 import { MatIconButton } from "@angular/material/button";
 import { MatIcon } from "@angular/material/icon";
-import { MatSliderModule } from "@angular/material/slider";
+import { MatSlider, MatSliderThumb } from "@angular/material/slider";
 import { MatTooltip } from "@angular/material/tooltip";
 import { ChartData, ChartOptions, ChartTypeRegistry, Point, TooltipItem } from "chart.js";
 import { Context } from "chartjs-plugin-datalabels";
@@ -26,6 +26,8 @@ import { StrokeInspectorComponent } from "./stroke-inspector.component";
 const FORCE_CURVE_COLOR = "#11a9ed";
 const HIGHLIGHT_COLOR = "#ff6b35";
 const PEAK_MARKER_COLOR = "#e53935";
+const AVERAGE_LINE_COLOR = "#888888";
+const FORCE_CURVE_DATASET_INDEX = 0;
 
 interface IContinuousForceCurveData {
     chartData: ChartData;
@@ -63,13 +65,34 @@ const buildSingleStrokeForceCurve = (stroke: ISessionStroke, chartMaxY: number):
                 fill: false,
                 label: "Peak Position",
                 datalabels: {
-                    display: (ctx: Context): boolean => ctx.dataIndex === 1,
+                    display: (context: Context): boolean => context.dataIndex === 1,
                     anchor: "end",
                     align: -45,
                     offset: 8,
                     formatter: (): string =>
                         `Peak: ${Math.round(stroke.peakForce)}N @ ${Math.round(stroke.peakForcePositionNorm)}%`,
                     color: PEAK_MARKER_COLOR,
+                    font: { size: 12, weight: "bold" },
+                },
+            },
+            {
+                data: [
+                    { x: 0, y: stroke.avgForce },
+                    { x: Math.max(0, stroke.handleForces.length - 1), y: stroke.avgForce },
+                ],
+                borderColor: AVERAGE_LINE_COLOR,
+                borderDash: [6, 3],
+                borderWidth: 2,
+                pointRadius: 0,
+                fill: false,
+                label: "Pull Force",
+                datalabels: {
+                    display: (context: Context): boolean => context.dataIndex === 0,
+                    anchor: "end",
+                    align: -45,
+                    offset: 4,
+                    formatter: (): string => `Avg: ${Math.round(stroke.avgForce)}N`,
+                    color: AVERAGE_LINE_COLOR,
                     font: { size: 12, weight: "bold" },
                 },
             },
@@ -114,18 +137,20 @@ const VIEWPORT_STROKE_COUNT = 15;
 @Component({
     selector: "app-session-strokes",
     templateUrl: "./session-strokes.component.html",
-    styleUrls: ["./session-strokes.component.scss"],
-    changeDetection: ChangeDetectionStrategy.OnPush,
+    styleUrl: "./session-strokes.component.scss",
     imports: [
         MatIconButton,
         MatIcon,
-        MatSliderModule,
+        MatSlider,
+        MatSliderThumb,
         MatTooltip,
         StrokeInspectorComponent,
         SessionChartComponent,
     ],
 })
 export class SessionStrokesComponent {
+    private readonly injector: Injector = inject(Injector);
+
     readonly strokes: InputSignal<Array<ISessionStroke>> = input.required<Array<ISessionStroke>>();
     readonly laps: InputSignal<Array<ILap>> = input<Array<ILap>>([]);
 
@@ -164,7 +189,7 @@ export class SessionStrokesComponent {
             plugins: {
                 tooltip: {
                     filter: (tooltipItem: TooltipItem<keyof ChartTypeRegistry>): boolean =>
-                        tooltipItem.dataset.label !== "Peak Position",
+                        tooltipItem.datasetIndex === FORCE_CURVE_DATASET_INDEX,
                     callbacks: {
                         title: (): string => "",
                     },
@@ -248,8 +273,6 @@ export class SessionStrokesComponent {
 
     private readonly continuousChart: Signal<SessionChartComponent | undefined> =
         viewChild<SessionChartComponent>("continuousChart");
-
-    constructor(private injector: Injector) {}
 
     onPrevious(): void {
         const index = this.currentStrokeIndex();

@@ -1,4 +1,4 @@
-import { Injectable, OnDestroy, Signal } from "@angular/core";
+import { inject, OnDestroy, Service, Signal } from "@angular/core";
 
 import { DragOverResult, DragStrategy, DropResult } from "../drag-strategies/drag-strategy";
 import { MoveDragStrategy } from "../drag-strategies/move-drag-strategy.service";
@@ -42,8 +42,16 @@ const PALETTE_TILE_BORDER_RADIUS = "16px";
  * back via `notifyDrop`. Preview state (swap visualization during drag) is
  * managed internally via `previewOverride`.
  */
-@Injectable()
+@Service({ autoProvided: false })
 export class DragCoordinator implements OnDestroy {
+    private readonly sessionManager: DragSessionManager = inject(DragSessionManager);
+    private readonly dragPreview: DragPreviewRenderer = inject(DragPreviewRenderer);
+    private readonly highlightManager: TileHighlightManager = inject(TileHighlightManager);
+    private readonly dndState: DndStateService = inject(DndStateService);
+    private readonly moveDragStrategy: MoveDragStrategy = inject(MoveDragStrategy);
+    private readonly placeDragStrategy: PlaceDragStrategy = inject(PlaceDragStrategy);
+    private readonly resizeDragStrategy: ResizeDragStrategy = inject(ResizeDragStrategy);
+
     readonly isDropInvalid: Signal<boolean> = this.highlightManager.isDropInvalid.asReadonly();
 
     private readonly gestureRecognizer: TouchGestureRecognizer<PendingResizeTouchData> =
@@ -51,26 +59,6 @@ export class DragCoordinator implements OnDestroy {
 
     private _gridContainer: HTMLElement | undefined;
     private _paletteContainer: HTMLElement | undefined;
-
-    private get gridContainer(): HTMLElement {
-        if (!this._gridContainer) {
-            throw new Error(
-                "DragCoordinator: gridContainer not registered. Call registerGridContainer() first.",
-            );
-        }
-
-        return this._gridContainer;
-    }
-
-    private get paletteContainer(): HTMLElement {
-        if (!this._paletteContainer) {
-            throw new Error(
-                "DragCoordinator: paletteContainer not registered. Call registerPaletteContainer() first.",
-            );
-        }
-
-        return this._paletteContainer;
-    }
 
     private mouseMoveHandler: ((event: MouseEvent) => void) | undefined;
     private mouseUpHandler: ((event: MouseEvent) => void) | undefined;
@@ -80,15 +68,7 @@ export class DragCoordinator implements OnDestroy {
 
     private readonly strategyMap: Map<DragActionType, DragStrategy>;
 
-    constructor(
-        private readonly sessionManager: DragSessionManager,
-        private readonly dragPreview: DragPreviewRenderer,
-        private readonly highlightManager: TileHighlightManager,
-        private readonly dndState: DndStateService,
-        private readonly moveDragStrategy: MoveDragStrategy,
-        private readonly placeDragStrategy: PlaceDragStrategy,
-        private readonly resizeDragStrategy: ResizeDragStrategy,
-    ) {
+    constructor() {
         this.strategyMap = new Map<DragActionType, DragStrategy>([
             ["move", this.moveDragStrategy],
             ["place", this.placeDragStrategy],
@@ -105,6 +85,10 @@ export class DragCoordinator implements OnDestroy {
     }
 
     startTileDrag(pointer: PointerEventData, placedTile: PlacedTile): void {
+        if (this.dndState.isInteractionDisabled()) {
+            return;
+        }
+
         let grabOffsetRow: number | undefined;
         let grabOffsetCol: number | undefined;
         let centerX: number | undefined;
@@ -137,6 +121,10 @@ export class DragCoordinator implements OnDestroy {
     }
 
     startPaletteDrag(pointer: PointerEventData, tileDefinition: TileDefinition): void {
+        if (this.dndState.isInteractionDisabled()) {
+            return;
+        }
+
         let centerX: number | undefined;
         let centerY: number | undefined;
 
@@ -164,6 +152,10 @@ export class DragCoordinator implements OnDestroy {
         handleElement: HTMLElement,
         inputType: "mouse" | "touch",
     ): void {
+        if (this.dndState.isInteractionDisabled()) {
+            return;
+        }
+
         const def = this.dndState.getDefinition(placedTile.id);
         const minRowSpan = def?.minRowSpan ?? 1;
         const minColumnSpan = def?.minColumnSpan ?? 1;
@@ -210,6 +202,26 @@ export class DragCoordinator implements OnDestroy {
         this.highlightManager.clearAll();
         this.sessionManager.endSession();
         this.dragPreview.destroy();
+    }
+
+    private get gridContainer(): HTMLElement {
+        if (!this._gridContainer) {
+            throw new Error(
+                "DragCoordinator: gridContainer not registered. Call registerGridContainer() first.",
+            );
+        }
+
+        return this._gridContainer;
+    }
+
+    private get paletteContainer(): HTMLElement {
+        if (!this._paletteContainer) {
+            throw new Error(
+                "DragCoordinator: paletteContainer not registered. Call registerPaletteContainer() first.",
+            );
+        }
+
+        return this._paletteContainer;
     }
 
     private getStrategyForSession(session: TileDragSession): DragStrategy {

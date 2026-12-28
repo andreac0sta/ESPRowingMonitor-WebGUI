@@ -1,4 +1,4 @@
-import { DestroyRef, Injectable } from "@angular/core";
+import { DestroyRef, inject, Service } from "@angular/core";
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
 import {
     combineLatest,
@@ -20,6 +20,7 @@ import {
     IHRConnectionStatus,
     IRawCalculatedMetrics,
 } from "../common.interfaces";
+import { computeMeanForce, computePeakForce } from "../utils/force-metrics";
 
 import { DataRecorderService } from "./data-recorder.service";
 import { ErgConnectionService } from "./ergometer/erg-connection.service";
@@ -29,10 +30,15 @@ import { HeartRateService } from "./heart-rate/heart-rate.service";
 
 const cmInM = 100;
 
-@Injectable({
-    providedIn: "root",
-})
+@Service()
 export class MetricsService {
+    private readonly ergMetricService: ErgMetricsService = inject(ErgMetricsService);
+    private readonly ergConnectionService: ErgConnectionService = inject(ErgConnectionService);
+    private readonly ergSettingsService: ErgSettingsService = inject(ErgSettingsService);
+    private readonly dataRecorder: DataRecorderService = inject(DataRecorderService);
+    private readonly heartRateService: HeartRateService = inject(HeartRateService);
+    private readonly destroyRef: DestroyRef = inject(DestroyRef);
+
     readonly rawMetrics$: Observable<IRawCalculatedMetrics>;
     readonly heartRateData$: Observable<IHeartRate | undefined>;
     readonly hrConnectionStatus$: Observable<IHRConnectionStatus>;
@@ -45,14 +51,7 @@ export class MetricsService {
         .streamHandleForces$()
         .pipe(startWith([] as Array<number>), shareReplay({ bufferSize: 1, refCount: true }));
 
-    constructor(
-        private ergMetricService: ErgMetricsService,
-        private ergConnectionService: ErgConnectionService,
-        private ergSettingsService: ErgSettingsService,
-        private dataRecorder: DataRecorderService,
-        private heartRateService: HeartRateService,
-        private destroyRef: DestroyRef,
-    ) {
+    constructor() {
         this.rawMetrics$ = this.streamBasicMetrics$().pipe(shareReplay({ bufferSize: 1, refCount: true }));
         this.heartRateData$ = this.heartRateService.streamHeartRate$();
         this.hrConnectionStatus$ = this.heartRateService.connectionStatus$();
@@ -163,18 +162,6 @@ export class MetricsService {
                         IExtendedMetrics,
                         Array<number>,
                     ] = metricsInput;
-                    const { peakForce, peakForceIndex }: { peakForce: number; peakForceIndex: number } =
-                        handleForces.reduce(
-                            (
-                                accumulator: { peakForce: number; peakForceIndex: number },
-                                force: number,
-                                index: number,
-                            ): { peakForce: number; peakForceIndex: number } =>
-                                force > accumulator.peakForce
-                                    ? { peakForce: force, peakForceIndex: index }
-                                    : accumulator,
-                            { peakForce: 0, peakForceIndex: 0 },
-                        );
 
                     return {
                         avgStrokePower: extendedMetrics.avgStrokePower,
@@ -184,9 +171,8 @@ export class MetricsService {
                         rawDistance: baseMetricsCurrent.distance,
                         rawStrokeCount: baseMetricsCurrent.strokeCount,
                         handleForces,
-                        peakForce,
-                        peakForcePositionNorm:
-                            handleForces.length > 1 ? (peakForceIndex / (handleForces.length - 1)) * 100 : 0,
+                        ...computePeakForce(handleForces),
+                        avgForce: computeMeanForce(handleForces),
                         strokeRate: this.calculateStrokeRate(baseMetricsPrevious, baseMetricsCurrent),
                         speed: this.calculateSpeed(baseMetricsPrevious, baseMetricsCurrent),
                         distPerStroke: this.calculateStrokeDistance(baseMetricsPrevious, baseMetricsCurrent),
@@ -232,16 +218,8 @@ export class MetricsService {
                     [IBaseMetrics, Array<number>],
                     [IBaseMetrics, Array<number>],
                 ]): number => {
-                    const meanA: number =
-                        sideAForces.length > 0
-                            ? sideAForces.reduce((sum: number, force: number): number => sum + force, 0) /
-                              sideAForces.length
-                            : 0;
-                    const meanB: number =
-                        sideBForces.length > 0
-                            ? sideBForces.reduce((sum: number, force: number): number => sum + force, 0) /
-                              sideBForces.length
-                            : 0;
+                    const meanA: number = computeMeanForce(sideAForces);
+                    const meanB: number = computeMeanForce(sideBForces);
                     const totalForce: number = meanA + meanB;
 
                     return totalForce > 0 ? meanA / totalForce : 0.5;

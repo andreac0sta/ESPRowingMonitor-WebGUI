@@ -1,5 +1,5 @@
 import { DecimalPipe } from "@angular/common";
-import { ChangeDetectionStrategy, Component, computed, input, InputSignal, Signal } from "@angular/core";
+import { Component, computed, input, InputSignal, Signal } from "@angular/core";
 
 import { ICalculatedMetrics, IDisplayConfig, UnitSystem } from "../../../common/common.interfaces";
 import { MetricComponent } from "../metric/metric.component";
@@ -15,9 +15,8 @@ const msToMph = 2.23694;
             [icon]="icon()"
             [value]="(speed() | number: '0.2-2') ?? '--'"
             [unit]="unitSystem() === 'imperial' ? 'mph' : 'km/h'"
-        ></app-metric>
+        />
     `,
-    changeDetection: ChangeDetectionStrategy.OnPush,
     imports: [MetricComponent, DecimalPipe],
 })
 export class SpeedTileComponent {

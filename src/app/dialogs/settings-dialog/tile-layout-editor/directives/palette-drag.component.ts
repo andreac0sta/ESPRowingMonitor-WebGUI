@@ -1,5 +1,6 @@
-import { ChangeDetectionStrategy, Component, computed, input, InputSignal, Signal } from "@angular/core";
+import { Component, computed, inject, input, InputSignal, Signal } from "@angular/core";
 
+import { DndStateService } from "../services/dnd-state.service";
 import { DragCoordinator } from "../services/drag-coordinator.service";
 import { DragSessionManager } from "../services/drag-session-manager.service";
 import { pointerEventFromMouse, pointerEventFromTouch } from "../utils/pointer-event-data";
@@ -22,16 +23,22 @@ import { TileDefinition } from "../utils/tile-layout.interfaces";
  */
 @Component({
     selector: "dnd-palette-drag",
-    template: "<ng-content></ng-content>",
-    styleUrls: ["./palette-drag.component.scss"],
-    changeDetection: ChangeDetectionStrategy.OnPush,
+    template: "<ng-content />",
+    styleUrl: "./palette-drag.component.scss",
     host: {
         "[class.dragging]": "isDragging()",
         "(mousedown)": "onMouseDown($event)",
         "(touchstart)": "onTouchStart($event)",
+        "[class.interaction-disabled]": "isInteractionDisabled()",
     },
 })
 export class PaletteDragComponent {
+    private readonly sessionManager: DragSessionManager = inject(DragSessionManager);
+    private readonly coordinator: DragCoordinator = inject(DragCoordinator);
+    private readonly dndState: DndStateService = inject(DndStateService);
+
+    readonly isInteractionDisabled: Signal<boolean> = this.dndState.isInteractionDisabled;
+
     readonly tileDefinition: InputSignal<TileDefinition> = input.required<TileDefinition>();
 
     readonly isDragging: Signal<boolean> = computed((): boolean => {
@@ -39,11 +46,6 @@ export class PaletteDragComponent {
 
         return session?.id === this.tileDefinition().id && session?.actionType === "place";
     });
-
-    constructor(
-        private readonly sessionManager: DragSessionManager,
-        private readonly coordinator: DragCoordinator,
-    ) {}
 
     onMouseDown(event: MouseEvent): void {
         if (this.sessionManager.dragSession()) {

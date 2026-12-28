@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input, InputSignal, Signal } from "@angular/core";
+import { Component, computed, inject, input, InputSignal, Signal } from "@angular/core";
 
 import { DndStateService } from "../services/dnd-state.service";
 import { DragCoordinator } from "../services/drag-coordinator.service";
@@ -33,7 +33,7 @@ import {
     selector: "dnd-tile-drag",
     template: `
         <div class="content">
-            <ng-content></ng-content>
+            <ng-content />
         </div>
         <div class="resize-controls">
             @for (handle of resizeHandleConfigs; track handle.key) {
@@ -43,8 +43,7 @@ import {
             }
         </div>
     `,
-    styleUrls: ["./tile-drag.component.scss"],
-    changeDetection: ChangeDetectionStrategy.OnPush,
+    styleUrl: "./tile-drag.component.scss",
     imports: [TileResizeHandleDirective],
     host: {
         "[class.dragging]": "isDragging()",
@@ -57,9 +56,16 @@ import {
         "[style.grid-column-end]": "gridColumnEnd()",
         "(mousedown)": "onMouseDown($event)",
         "(touchstart)": "onTouchStart($event)",
+        "[class.interaction-disabled]": "isInteractionDisabled()",
     },
 })
 export class TileDragComponent {
+    private readonly sessionManager: DragSessionManager = inject(DragSessionManager);
+    private readonly coordinator: DragCoordinator = inject(DragCoordinator);
+    private readonly dndState: DndStateService = inject(DndStateService);
+
+    readonly isInteractionDisabled: Signal<boolean> = this.dndState.isInteractionDisabled;
+
     readonly tile: InputSignal<PlacedTile> = input.required<PlacedTile>();
 
     readonly isDragging: Signal<boolean> = computed((): boolean => {
@@ -85,12 +91,6 @@ export class TileDragComponent {
     );
 
     readonly resizeHandleConfigs: ReadonlyArray<ResizeHandleConfig> = RESIZE_HANDLE_CONFIGS;
-
-    constructor(
-        private readonly sessionManager: DragSessionManager,
-        private readonly coordinator: DragCoordinator,
-        private readonly dndState: DndStateService,
-    ) {}
 
     onMouseDown(event: MouseEvent): void {
         if (this.sessionManager.dragSession()) {

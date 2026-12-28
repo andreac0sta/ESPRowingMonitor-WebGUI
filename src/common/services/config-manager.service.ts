@@ -1,15 +1,49 @@
-import { Injectable } from "@angular/core";
+import { Service } from "@angular/core";
 import { BehaviorSubject, Observable, shareReplay } from "rxjs";
 
+import { DEFAULT_LANDSCAPE_LAYOUT, DEFAULT_PORTRAIT_LAYOUT } from "../../app/dashboard/dashboard-layouts";
 import {
-    DEFAULT_LANDSCAPE_LAYOUT,
-    DEFAULT_PORTRAIT_LAYOUT,
-} from "../../app/dashboard/dashboard-tile-definitions";
-import { AutoSessionMode, Config, HeartRateMonitorMode } from "../common.interfaces";
+    AutoLapMode,
+    AutoSessionMode,
+    Config,
+    HeartRateMonitorMode,
+    IGeneralDeviceConfig,
+    IGeneralSessionConfig,
+    UnitSystem,
+} from "../common.interfaces";
 
-@Injectable({
-    providedIn: "root",
-})
+interface ILegacyDeviceFields {
+    ergoMonitorBleId?: string;
+    heartRateBleId?: string;
+    heartRateMonitor?: HeartRateMonitorMode;
+}
+
+interface ILegacyConfigV2 {
+    general?: ILegacyDeviceFields;
+    display?: {
+        showPeakForceInTitle?: unknown;
+        unitSystem?: UnitSystem;
+    };
+}
+
+interface ILegacyConfigV4 {
+    general?: {
+        autoStartTimer?: unknown;
+        autoSession?: AutoSessionMode;
+    };
+}
+
+interface ILegacyConfigV5 {
+    general?: ILegacyDeviceFields & {
+        autoSession?: AutoSessionMode;
+        autoLap?: AutoLapMode;
+        autoLapValue?: number;
+        device?: IGeneralDeviceConfig;
+        session?: IGeneralSessionConfig;
+    };
+}
+
+@Service()
 export class ConfigManagerService {
     static readonly CONFIG_STORAGE_KEY: string = "rowingMonitorConfig";
 
@@ -162,9 +196,9 @@ export class ConfigManagerService {
         }
 
         try {
-            const parsed = JSON.parse(config) as Partial<Config> | undefined;
-            const parsedGeneral = parsed?.general as Record<string, unknown> | undefined;
-            const parsedDisplay = parsed?.display as Record<string, unknown> | undefined;
+            const parsed = JSON.parse(config) as ILegacyConfigV2 | undefined;
+            const parsedGeneral = parsed?.general;
+            const parsedDisplay = parsed?.display;
 
             const isPeakForceInTitle =
                 typeof parsedDisplay?.showPeakForceInTitle === "boolean"
@@ -243,8 +277,8 @@ export class ConfigManagerService {
         }
 
         try {
-            const parsed = JSON.parse(config) as Partial<Config> | undefined;
-            const parsedGeneral = parsed?.general as Record<string, unknown> | undefined;
+            const parsed = JSON.parse(config) as ILegacyConfigV4 | undefined;
+            const parsedGeneral = parsed?.general;
 
             if (!parsedGeneral || !("autoStartTimer" in parsedGeneral) || "autoSession" in parsedGeneral) {
                 return;
@@ -268,15 +302,14 @@ export class ConfigManagerService {
         }
 
         try {
-            const parsed = JSON.parse(config) as Partial<Config> | undefined;
-            const general = parsed?.general as Record<string, unknown> | undefined;
+            const parsed = JSON.parse(config) as ILegacyConfigV5 | undefined;
+            const general = parsed?.general;
 
             if (!general || "device" in general || "session" in general) {
                 return;
             }
 
-            const autoSession: AutoSessionMode =
-                "autoSession" in general ? (general.autoSession as AutoSessionMode) : "autoStart";
+            const autoSession: AutoSessionMode = general.autoSession ?? "autoStart";
 
             general.device = {
                 ergoMonitorBleId: general.ergoMonitorBleId ?? "",

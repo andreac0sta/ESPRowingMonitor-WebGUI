@@ -1,11 +1,11 @@
 import { HarnessLoader } from "@angular/cdk/testing";
 import { TestbedHarnessEnvironment } from "@angular/cdk/testing/testbed";
-import { DatePipe } from "@angular/common";
 import { signal, WritableSignal } from "@angular/core";
 import { ComponentFixture, TestBed } from "@angular/core/testing";
 import { MatButtonHarness } from "@angular/material/button/testing";
 import { MatDialog } from "@angular/material/dialog";
 import { MatIconHarness } from "@angular/material/icon/testing";
+import { MatSnackBar } from "@angular/material/snack-bar";
 import { MatToolbarHarness } from "@angular/material/toolbar/testing";
 import { MatTooltipHarness } from "@angular/material/tooltip/testing";
 import { BehaviorSubject, of } from "rxjs";
@@ -14,6 +14,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BleServiceFlag, LogLevel } from "../../../common/ble.interfaces";
 import {
+    ClockFormat,
     Config,
     IErgConnectionStatus,
     IHRConnectionStatus,
@@ -52,6 +53,7 @@ describe("SettingsBarComponent", (): void => {
     let mockErgGenericDataService: Pick<ErgGenericDataService, "streamMonitorBatteryLevel$">;
     let mockErgSettingsService: Pick<ErgSettingsService, "rowerSettings">;
     let mockMatDialog: Pick<MatDialog, "open">;
+    let mockMatSnackBar: Pick<MatSnackBar, "open">;
     let mockUtilsService: Pick<UtilsService, "mainSpinner">;
     let mockConfigManagerService: Pick<ConfigManagerService, "configChanged$">;
     let mockHeartRateService: Pick<HeartRateService, "discover">;
@@ -102,7 +104,6 @@ describe("SettingsBarComponent", (): void => {
                 impulseDataArrayLength: 20,
                 minimumPoweredTorque: 0.1,
                 minimumDragTorque: 0.05,
-                minimumRecoverySlopeMargin: 0.012,
                 minimumRecoverySlope: 0.0036,
                 minimumRecoveryTime: 300,
                 minimumDriveTime: 300,
@@ -185,6 +186,9 @@ describe("SettingsBarComponent", (): void => {
         vi.mocked(mockErgGenericDataService.streamMonitorBatteryLevel$).mockReturnValue(
             batteryLevelSubject.asObservable(),
         );
+        mockMatSnackBar = {
+            open: vi.fn(),
+        };
         vi.mocked(mockUtilsService.mainSpinner).mockReturnValue({
             open: vi.fn(),
             close: vi.fn(),
@@ -200,6 +204,7 @@ describe("SettingsBarComponent", (): void => {
                 { provide: ErgGenericDataService, useValue: mockErgGenericDataService },
                 { provide: ErgSettingsService, useValue: mockErgSettingsService },
                 { provide: MatDialog, useValue: mockMatDialog },
+                { provide: MatSnackBar, useValue: mockMatSnackBar },
                 { provide: UtilsService, useValue: mockUtilsService },
                 { provide: ConfigManagerService, useValue: mockConfigManagerService },
                 { provide: HeartRateService, useValue: mockHeartRateService },
@@ -273,7 +278,7 @@ describe("SettingsBarComponent", (): void => {
             const logbookButton = await Promise.all(
                 buttons.map(async (btn: MatButtonHarness): Promise<boolean> => {
                     try {
-                        await btn.getHarness(MatIconHarness.with({ name: "sports_score" }));
+                        await btn.getHarness(MatIconHarness.with({ name: "book" }));
 
                         return true;
                     } catch {
@@ -336,12 +341,13 @@ describe("SettingsBarComponent", (): void => {
 
         it("should display time of day", async (): Promise<void> => {
             await fixture.whenStable();
-            const datePipe = new DatePipe("en-US");
             const timeSpan = fixture.nativeElement.querySelector(".time-of-day");
             expect(timeSpan).toBeTruthy();
 
-            const expectedTime = datePipe.transform(Date.now(), "HH:mm");
-            expect(timeSpan.textContent.trim()).toContain(expectedTime);
+            const expectedTime = new Intl.DateTimeFormat(undefined, {
+                timeStyle: "short",
+            }).format(component.timeOfDay());
+            expect(timeSpan.textContent.trim()).toBe(expectedTime);
         });
 
         it("should display title", (): void => {
@@ -381,6 +387,126 @@ describe("SettingsBarComponent", (): void => {
 
                 expect(hasEmptyServiceSpan).toBe(true);
             });
+        });
+    });
+
+    describe("battery icon low battery state", (): void => {
+        const batteryIcon = (): HTMLElement => fixture.nativeElement.querySelector(".battery-level");
+
+        it("should not be marked as low before a level is received", async (): Promise<void> => {
+            fixture.detectChanges();
+            await fixture.whenStable();
+
+            expect(component.isBatteryLow()).toBe(false);
+            expect(batteryIcon().classList).not.toContain("low-battery");
+        });
+
+        it.each([1, 29])(
+            "should be marked as low at a level of %i",
+            async (batteryLevel: number): Promise<void> => {
+                batteryLevelSubject.next(batteryLevel);
+                fixture.detectChanges();
+                await fixture.whenStable();
+
+                expect(component.isBatteryLow()).toBe(true);
+                expect(batteryIcon().classList).toContain("low-battery");
+            },
+        );
+
+        it.each([30, 75])(
+            "should not be marked as low at a level of %i",
+            async (batteryLevel: number): Promise<void> => {
+                batteryLevelSubject.next(batteryLevel);
+                fixture.detectChanges();
+                await fixture.whenStable();
+
+                expect(component.isBatteryLow()).toBe(false);
+                expect(batteryIcon().classList).not.toContain("low-battery");
+            },
+        );
+
+        it("should override the icon colour when the battery is low", async (): Promise<void> => {
+            fixture.detectChanges();
+            await fixture.whenStable();
+            const regularIconColor = getComputedStyle(batteryIcon()).getPropertyValue("--mat-icon-color");
+
+            batteryLevelSubject.next(20);
+            fixture.detectChanges();
+            await fixture.whenStable();
+
+            expect(getComputedStyle(batteryIcon()).getPropertyValue("--mat-icon-color")).not.toBe(
+                regularIconColor,
+            );
+        });
+
+        it("should clear the low state when the level recovers", async (): Promise<void> => {
+            batteryLevelSubject.next(20);
+            fixture.detectChanges();
+            await fixture.whenStable();
+            batteryLevelSubject.next(60);
+            fixture.detectChanges();
+            await fixture.whenStable();
+
+            expect(batteryIcon().classList).not.toContain("low-battery");
+        });
+    });
+
+    describe("low battery notification", (): void => {
+        const emitBatteryLevel = async (batteryLevel: number): Promise<void> => {
+            batteryLevelSubject.next(batteryLevel);
+            fixture.detectChanges();
+            await fixture.whenStable();
+        };
+
+        beforeEach(async (): Promise<void> => {
+            fixture.detectChanges();
+            await fixture.whenStable();
+        });
+
+        it("should open a dismissible snackbar when the level drops below the threshold", async (): Promise<void> => {
+            await emitBatteryLevel(29);
+
+            expect(mockMatSnackBar.open).toHaveBeenCalledExactlyOnceWith(
+                "Ergometer battery is low (29%)",
+                "Dismiss",
+                { duration: 20000 },
+            );
+        });
+
+        it.each([0, 30, 75])(
+            "should not open a snackbar at a level of %i",
+            async (batteryLevel: number): Promise<void> => {
+                await emitBatteryLevel(batteryLevel);
+
+                expect(mockMatSnackBar.open).not.toHaveBeenCalled();
+            },
+        );
+
+        it("should notify again with the new level when a low level changes", async (): Promise<void> => {
+            await emitBatteryLevel(25);
+            await emitBatteryLevel(20);
+
+            expect(mockMatSnackBar.open).toHaveBeenCalledTimes(2);
+            expect(mockMatSnackBar.open).toHaveBeenLastCalledWith(
+                "Ergometer battery is low (20%)",
+                "Dismiss",
+                { duration: 20000 },
+            );
+        });
+
+        it("should not notify again when the same low level is emitted", async (): Promise<void> => {
+            await emitBatteryLevel(25);
+            await emitBatteryLevel(25);
+
+            expect(mockMatSnackBar.open).toHaveBeenCalledOnce();
+        });
+
+        it("should notify again after the level was cleared on disconnect", async (): Promise<void> => {
+            await emitBatteryLevel(25);
+            await emitBatteryLevel(0);
+            await emitBatteryLevel(25);
+
+            expect(mockMatSnackBar.open).toHaveBeenCalledTimes(2);
         });
     });
 
@@ -459,7 +585,7 @@ describe("SettingsBarComponent", (): void => {
             });
             await fixture.whenStable();
 
-            let textContent = fixture.nativeElement.textContent;
+            const textContent = fixture.nativeElement.textContent;
             expect(textContent).toContain("Fitness Machine");
 
             const updatedSettings = {
@@ -476,22 +602,88 @@ describe("SettingsBarComponent", (): void => {
     });
 
     describe("timeOfDay signal", (): void => {
+        const saveClockFormat = (clockFormat: ClockFormat): void => {
+            const config = configSubject.value;
+            configSubject.next({
+                ...config,
+                display: { ...config.display, general: { ...config.display.general, clockFormat } },
+            });
+        };
+
+        const displayedTime = async (): Promise<string> => {
+            fixture.detectChanges();
+            await fixture.whenStable();
+
+            return fixture.nativeElement.querySelector(".time-of-day").textContent.trim();
+        };
+
+        const renderClockAt = async (hour: number, minute: number): Promise<string> => {
+            fixture.destroy();
+            fixture = TestBed.createComponent(SettingsBarComponent);
+            component = fixture.componentInstance;
+            (component as unknown as { timeOfDay: WritableSignal<number> }).timeOfDay = signal(
+                new Date(2024, 0, 1, hour, minute).getTime(),
+            );
+
+            return displayedTime();
+        };
+
         it("should initialize with current time", (): void => {
             const timeOfDay = component.timeOfDay();
 
             expect(timeOfDay).toBeCloseTo(Date.now(), -3); // within 1 second
         });
 
+        it.each([
+            { clockFormat: "24h", hour: 0, expected: /^00\D05$/ },
+            { clockFormat: "24h", hour: 13, expected: /^13\D05$/ },
+            { clockFormat: "12h", hour: 0, expected: /12\D05/ },
+            { clockFormat: "12h", hour: 13, expected: /01\D05/ },
+        ] as const)(
+            "should display hour $hour in the saved $clockFormat format",
+            async ({
+                clockFormat,
+                hour,
+                expected,
+            }: {
+                clockFormat: ClockFormat;
+                hour: number;
+                expected: RegExp;
+            }): Promise<void> => {
+                saveClockFormat(clockFormat);
+
+                expect(await renderClockAt(hour, 5)).toMatch(expected);
+            },
+        );
+
+        it("should tell midnight from noon in the 12h format", async (): Promise<void> => {
+            saveClockFormat("12h");
+
+            const midnight = await renderClockAt(0, 5);
+            const noon = await renderClockAt(12, 5);
+
+            expect(midnight).not.toBe(noon);
+        });
+
+        it("should apply a clock format change to the displayed time", async (): Promise<void> => {
+            saveClockFormat("12h");
+            expect(await renderClockAt(13, 5)).toMatch(/01\D05/);
+
+            saveClockFormat("24h");
+
+            expect(await displayedTime()).toMatch(/^13\D05$/);
+        });
+
         it("should display updated time in template", async (): Promise<void> => {
             // create a writable signal and assign it to the component via a typed unknown cast. This is a workaround for the interval() rxjs operator not emitting in a zoneless app (even in a fakeAsync)
-            const datePipe = new DatePipe("en-US");
+            const timeFormatter = new Intl.DateTimeFormat(undefined, { timeStyle: "short" });
             const start = Date.now();
             const writable = signal(start);
             (component as unknown as { timeOfDay: WritableSignal<number> }).timeOfDay = writable;
             await fixture.whenStable();
 
             const initialDisplay: string = fixture.nativeElement.querySelector(".time-of-day").textContent;
-            const formattedInitial = datePipe.transform(start, "HH:mm") as string;
+            const formattedInitial = timeFormatter.format(start);
             expect(initialDisplay.trim()).toBe(formattedInitial);
 
             const later = start + 61_000 * 2;
@@ -499,7 +691,7 @@ describe("SettingsBarComponent", (): void => {
             await fixture.whenStable();
 
             const updatedDisplay: string = fixture.nativeElement.querySelector(".time-of-day").textContent;
-            const formattedLater = datePipe.transform(later, "HH:mm") as string;
+            const formattedLater = timeFormatter.format(later);
 
             expect(updatedDisplay.trim()).toBe(formattedLater);
             expect(updatedDisplay).not.toBe(initialDisplay);
@@ -659,7 +851,7 @@ describe("SettingsBarComponent", (): void => {
             it("should trigger openLogbook method", async (): Promise<void> => {
                 vi.spyOn(component, "openLogbook");
 
-                const buttons = await loader.getHarness(MatButtonHarness.with({ text: "sports_score" }));
+                const buttons = await loader.getHarness(MatButtonHarness.with({ text: "book" }));
                 expect(buttons).not.toBeNull();
 
                 await buttons.click();
@@ -667,7 +859,7 @@ describe("SettingsBarComponent", (): void => {
             });
 
             it("should have correct tooltip", async (): Promise<void> => {
-                const button = await loader.getHarness(MatButtonHarness.with({ text: "sports_score" }));
+                const button = await loader.getHarness(MatButtonHarness.with({ text: "book" }));
                 expect(button).not.toBeNull();
 
                 const tooltip = await button.host();
@@ -767,12 +959,6 @@ describe("SettingsBarComponent", (): void => {
                 await tooltipHarness.show();
                 const tooltipText = await tooltipHarness.getTooltipText();
                 expect(tooltipText).toBe("73%");
-            });
-
-            it("should have correct tooltip delay", (): void => {
-                const batteryIcon = fixture.nativeElement.querySelector(".battery-level");
-                expect(batteryIcon).toBeTruthy();
-                expect(batteryIcon.getAttribute("mattooltipshowdelay")).toBe("1000");
             });
         });
     });

@@ -1,12 +1,10 @@
 @if (isBleAvailable) {
     <button
-        matTooltipShowDelay="1000"
-        [matTooltip]="
-            ergConnectionStatus().deviceName ??
-            (ergConnectionStatus().status === 'searching' ? 'Searching' : 'Connect ESPRM')
-        "
+        type="button"
+        [matTooltip]="buttonLabel()"
+        [attr.aria-label]="buttonLabel()"
         (click)="ergoMonitorDiscovery()"
-        mat-icon-button
+        matIconButton
     >
         <mat-icon [class]="ergConnectionStatus().status === 'connecting' ? 'blink' : ''">{{
             BleConnectionStatusIcons[ergConnectionStatus().status]

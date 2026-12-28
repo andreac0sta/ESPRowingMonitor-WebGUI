@@ -1,12 +1,4 @@
-import {
-    AfterViewInit,
-    ChangeDetectionStrategy,
-    Component,
-    computed,
-    Inject,
-    OnDestroy,
-    Signal,
-} from "@angular/core";
+import { AfterViewInit, Component, computed, inject, OnDestroy, Signal } from "@angular/core";
 import { MAT_DIALOG_DATA, MatDialogContent, MatDialogTitle } from "@angular/material/dialog";
 import { MatProgressBar } from "@angular/material/progress-bar";
 
@@ -17,11 +9,13 @@ import { SecondsToTimePipe } from "../../../common/utils/seconds-to-time.pipe";
 @Component({
     selector: "app-migration-dialog",
     templateUrl: "./migration-dialog.component.html",
-    styleUrls: ["./migration-dialog.component.scss"],
-    changeDetection: ChangeDetectionStrategy.OnPush,
+    styleUrl: "./migration-dialog.component.scss",
     imports: [MatProgressBar, MatDialogTitle, MatDialogContent, SecondsToTimePipe],
 })
 export class MigrationOverlayComponent implements AfterViewInit, OnDestroy {
+    readonly progress: Signal<IMigrationProgress> = inject<Signal<IMigrationProgress>>(MAT_DIALOG_DATA);
+    private readonly utils: UtilsService = inject(UtilsService);
+
     readonly progressPercent: Signal<number> = computed((): number => {
         const { processed, total }: IMigrationProgress = this.progress();
 
@@ -45,11 +39,6 @@ export class MigrationOverlayComponent implements AfterViewInit, OnDestroy {
 
         return Math.ceil(remainingRecords / ratePerMs / 1000);
     });
-
-    constructor(
-        @Inject(MAT_DIALOG_DATA) readonly progress: Signal<IMigrationProgress>,
-        private readonly utils: UtilsService,
-    ) {}
 
     async ngAfterViewInit(): Promise<void> {
         this.utils.enableWakeLock();

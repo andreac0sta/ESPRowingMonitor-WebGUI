@@ -1,4 +1,4 @@
-import { Injectable, Signal, signal, WritableSignal } from "@angular/core";
+import { inject, Service, Signal, signal, WritableSignal } from "@angular/core";
 import { takeUntilDestroyed, toSignal } from "@angular/core/rxjs-interop";
 import { MatSnackBar } from "@angular/material/snack-bar";
 import {
@@ -50,6 +50,7 @@ const ZERO_RAW_METRICS: IRawCalculatedMetrics = {
     handleForces: [],
     peakForce: 0,
     peakForcePositionNorm: 0,
+    avgForce: 0,
     strokeRate: 0,
     speed: 0,
     distPerStroke: 0,
@@ -62,16 +63,21 @@ interface SessionAccumulator {
     previousRawMetrics: IRawCalculatedMetrics;
 }
 
-@Injectable({
-    providedIn: "root",
-})
+@Service()
 export class SessionManagerService {
+    private readonly metricsService: MetricsService = inject(MetricsService);
+    private readonly dataRecorder: DataRecorderService = inject(DataRecorderService);
+    private readonly ergConnectionService: ErgConnectionService = inject(ErgConnectionService);
+    private readonly configManager: ConfigManagerService = inject(ConfigManagerService);
+    private readonly intervalsService: IntervalsIcuService = inject(IntervalsIcuService);
+    private readonly snackBar: MatSnackBar = inject(MatSnackBar);
+
     readonly sessionState: Signal<SessionState>;
     readonly elapsedTime: Signal<number>;
     readonly sessionMetrics$: Observable<ICalculatedMetrics>;
 
     private sessionState$: BehaviorSubject<SessionState> = new BehaviorSubject<SessionState>("stopped");
-    private _elapsedTime: WritableSignal<number> = signal<number>(0);
+    private readonly _elapsedTime: WritableSignal<number> = signal<number>(0);
     private readonly lapCount: WritableSignal<number> = signal<number>(0);
     private readonly currentStrokeCount: Signal<number>;
 
@@ -81,7 +87,7 @@ export class SessionManagerService {
         this.autoStartSeed$,
     ).pipe(startWith(ZERO_RAW_METRICS), shareReplay({ bufferSize: 1, refCount: true }));
 
-    private connectedDeviceName: Signal<string | undefined> = toSignal(
+    private readonly connectedDeviceName: Signal<string | undefined> = toSignal(
         this.ergConnectionService.connectionStatus$().pipe(
             filter(
                 (status: IErgConnectionStatus): boolean =>
@@ -115,14 +121,7 @@ export class SessionManagerService {
         filter((sessionState: SessionState): boolean => sessionState === "stopped"),
     );
 
-    constructor(
-        private metricsService: MetricsService,
-        private dataRecorder: DataRecorderService,
-        private ergConnectionService: ErgConnectionService,
-        private configManager: ConfigManagerService,
-        private intervalsService: IntervalsIcuService,
-        private snackBar: MatSnackBar,
-    ) {
+    constructor() {
         this.sessionState = toSignal(this.sessionState$, { requireSync: true });
         this.elapsedTime = this._elapsedTime.asReadonly();
 

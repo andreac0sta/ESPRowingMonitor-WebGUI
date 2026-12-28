@@ -15,6 +15,8 @@ interface MainDependencyOverrides {
     downloadAsset?: typeof downloadAsset;
     mkdir?: typeof promises.mkdir;
     writeFile?: typeof promises.writeFile;
+    readExistingVersion?: () => Promise<string>;
+    isDevBuild?: boolean;
 }
 
 export interface GitHubAsset {
@@ -101,15 +103,51 @@ export async function main({
     downloadAsset: download = downloadAsset,
     mkdir = promises.mkdir,
     writeFile = promises.writeFile,
+    readExistingVersion = (): Promise<string> => promises.readFile("./src/common/data/version.ts", "utf-8"),
+    isDevBuild = false,
 }: MainDependencyOverrides = {}): Promise<void> {
     try {
-        const release = await fetchRelease();
+        if (isDevBuild) {
+            const existingVersionContent = await readExistingVersion();
+            const timeStampPattern = /(timeStamp:\s*)(['"]).*?\2/;
+            const patchedVersionContent = existingVersionContent.replace(
+                timeStampPattern,
+                (_match: string, prefix: string, quote: string): string =>
+                    `${prefix}${quote}${new Date().toJSON()}${quote}`,
+            );
 
-        await mkdir("./src/assets/firmware", { recursive: true });
+            await writeFile("./src/common/data/version.dev.ts", patchedVersionContent, "utf-8");
+            console.log("✅ Development version file updated with a fresh timestamp");
+
+            return;
+        }
+
+        const release = await fetchRelease();
 
         const firmwareAssets = extractFirmwareAssets(release);
 
+        const versionData = {
+            timeStamp: new Date().toJSON(),
+            latestFirmwareRelease: {
+                version: release.tag_name,
+                name: release.name,
+                publishedAt: release.published_at,
+                updatedAt: release.updated_at,
+                assets: firmwareAssets,
+            },
+        };
+
+        const objectLiteral = inspect(versionData, {
+            depth: null,
+            compact: false,
+            breakLength: 80,
+            sorted: false,
+        });
+        const versionFileContent = `export const versionInfo = ${objectLiteral};
+`;
+
         console.log(`Found ${firmwareAssets.length} firmware assets to download`);
+        await mkdir("./src/assets/firmware", { recursive: true });
 
         for (const asset of firmwareAssets) {
             const outputPath = `./src/assets/firmware/${asset.fileName}`;
@@ -125,26 +163,6 @@ export async function main({
             await download(downloadUrl, outputPath);
         }
 
-        const versionData = {
-            timeStamp: new Date().toJSON(),
-            latestFirmwareRelease: {
-                version: release.tag_name,
-                name: release.name,
-                publishedAt: release.published_at,
-                updatedAt: release.updated_at,
-                assets: firmwareAssets,
-            },
-        };
-
-        let objectLiteral = inspect(versionData, {
-            depth: null,
-            compact: false,
-            breakLength: 80,
-            sorted: false,
-        });
-        const versionFileContent = `export const versionInfo = ${objectLiteral};
-`;
-
         await writeFile("./src/common/data/version.ts", versionFileContent, "utf-8");
 
         console.log(`✅ Version file updated with firmware release ${release.tag_name}`);
@@ -155,4 +173,4 @@ export async function main({
     }
 }
 
-main();
+main({ isDevBuild: process.argv.includes("--dev") });

@@ -1,54 +1,38 @@
 import { MediaMatcher } from "@angular/cdk/layout";
-import { HTTP_INTERCEPTORS, provideHttpClient, withInterceptorsFromDi } from "@angular/common/http";
-import { DestroyRef, importProvidersFrom, inject, isDevMode, provideAppInitializer } from "@angular/core";
-import { MAT_SNACK_BAR_DEFAULT_OPTIONS, MatSnackBar } from "@angular/material/snack-bar";
+import { provideHttpClient, withInterceptors } from "@angular/common/http";
+import { inject, isDevMode, provideAppInitializer, provideBrowserGlobalErrorListeners } from "@angular/core";
+import { MAT_SNACK_BAR_DEFAULT_OPTIONS } from "@angular/material/snack-bar";
+import { MAT_TOOLTIP_DEFAULT_OPTIONS, MatTooltipDefaultOptions } from "@angular/material/tooltip";
 import { bootstrapApplication } from "@angular/platform-browser";
-import { provideRouter } from "@angular/router";
-import { ServiceWorkerModule } from "@angular/service-worker";
+import { provideRouter, withComponentInputBinding } from "@angular/router";
+import { provideServiceWorker } from "@angular/service-worker";
 
 import { AppComponent } from "./app/app.component";
+import { routes } from "./app/app.routes";
 import { SpinnerOverlay } from "./common/overlay/spinner-overlay.service";
 import { DatabaseMigrationService } from "./common/services/database-migration.service";
-import { ErrorInterceptor } from "./common/services/error.interceptor.service";
+import { errorInterceptor } from "./common/services/error.interceptor";
 import { AntHeartRateService } from "./common/services/heart-rate/ant-heart-rate.service";
 import { CustomMediaMatcher } from "./common/utils/media-matcher-override";
 
 bootstrapApplication(AppComponent, {
     providers: [
-        provideRouter([
-            {
-                path: "",
-                loadComponent: async (): Promise<
-                    typeof import("./app/dashboard/dashboard.component").DashboardComponent
-                > => (await import("./app/dashboard/dashboard.component")).DashboardComponent,
-            },
-            {
-                path: "session/:id",
-                loadComponent: async (): Promise<
-                    typeof import("./app/session-detail/session-detail.component").SessionDetailComponent
-                > => (await import("./app/session-detail/session-detail.component")).SessionDetailComponent,
-            },
-            { path: "**", redirectTo: "" },
-        ]),
+        provideBrowserGlobalErrorListeners(),
+        provideRouter(routes, withComponentInputBinding()),
         SpinnerOverlay,
         provideAppInitializer((): Promise<void> => inject(DatabaseMigrationService).initialize()),
         // workaround to override Angular Material's no animation in case of reduced motion preference
         { provide: MediaMatcher, useClass: CustomMediaMatcher },
-        importProvidersFrom(
-            ServiceWorkerModule.register("ngsw-worker.js", {
-                enabled: !isDevMode(),
-                // register the ServiceWorker as soon as the application is stable
-                // or after 10 seconds (whichever comes first).
-                registrationStrategy: "registerWhenStable:10000",
-            }),
-        ),
-        provideHttpClient(withInterceptorsFromDi()),
-        { provide: HTTP_INTERCEPTORS, useClass: ErrorInterceptor, multi: true },
+        provideServiceWorker("ngsw-worker.js", {
+            enabled: !isDevMode(),
+            registrationStrategy: "registerWhenStable:10000",
+        }),
+        provideHttpClient(withInterceptors([errorInterceptor])),
         {
             provide: AntHeartRateService,
-            useFactory: (snack: MatSnackBar, destroyRef: DestroyRef): AntHeartRateService => {
+            useFactory: (): AntHeartRateService => {
                 if (isSecureContext === true && "usb" in navigator) {
-                    return new AntHeartRateService(snack, destroyRef);
+                    return new AntHeartRateService();
                 }
 
                 return {
@@ -58,7 +42,6 @@ bootstrapApplication(AppComponent, {
                     disconnectDevice: (): Promise<void> => Promise.resolve(),
                 } as unknown as AntHeartRateService;
             },
-            deps: [MatSnackBar, DestroyRef],
         },
         {
             provide: MAT_SNACK_BAR_DEFAULT_OPTIONS,
@@ -67,6 +50,14 @@ bootstrapApplication(AppComponent, {
                 verticalPosition: "top",
                 horizontalPosition: "end",
             },
+        },
+        {
+            provide: MAT_TOOLTIP_DEFAULT_OPTIONS,
+            useValue: {
+                showDelay: 1000,
+                hideDelay: 0,
+                touchendHideDelay: 1500,
+            } satisfies MatTooltipDefaultOptions,
         },
     ],
 }).catch((err: unknown): void => {

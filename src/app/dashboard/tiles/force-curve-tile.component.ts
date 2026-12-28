@@ -1,13 +1,4 @@
-import {
-    ChangeDetectionStrategy,
-    Component,
-    computed,
-    effect,
-    input,
-    InputSignal,
-    Signal,
-    viewChild,
-} from "@angular/core";
+import { Component, computed, effect, input, InputSignal, Signal, viewChild } from "@angular/core";
 import { MatCard } from "@angular/material/card";
 import {
     CategoryScale,
@@ -41,23 +32,20 @@ import { isKayakErgometer } from "../../../common/utils/utility.functions";
             ></canvas>
         </mat-card>
     `,
-    styles: [
-        `
-            :host {
-                display: block;
-                height: 100%;
-            }
+    styles: `
+        :host {
+            display: block;
+            height: 100%;
+        }
 
-            mat-card {
-                height: 100%;
-            }
+        mat-card {
+            height: 100%;
+        }
 
-            canvas {
-                padding: 0.4em;
-            }
-        `,
-    ],
-    changeDetection: ChangeDetectionStrategy.OnPush,
+        canvas {
+            padding: 0.4em;
+        }
+    `,
     imports: [MatCard, BaseChartDirective],
     providers: [
         provideCharts({
@@ -112,21 +100,23 @@ export class ForceCurveTileComponent {
         const side = this.strokeSide();
         const sideLabel = side !== undefined ? ` (${side})` : "";
 
+        const yScale = this._forceChartOptions.scales?.["y"];
+
         if (
             this._forceChartOptions.plugins?.legend?.title === undefined ||
             this._forceChartOptions.plugins?.datalabels === undefined ||
-            this._forceChartOptions.scales?.y === undefined
+            yScale === undefined
         ) {
             return { ...this._forceChartOptions };
         }
 
-        this._forceChartOptions.scales.y.grid = {
+        yScale.grid = {
             display: shouldShowGridLines,
         };
-        this._forceChartOptions.scales.y.border = {
+        yScale.border = {
             display: shouldShowAxisLabels || shouldShowGridLines,
         };
-        this._forceChartOptions.scales.y.ticks = {
+        yScale.ticks = {
             display: shouldShowAxisLabels,
             color: "rgba(0,0,0)",
         };

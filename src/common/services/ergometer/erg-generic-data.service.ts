@@ -1,4 +1,4 @@
-import { Injectable, Signal } from "@angular/core";
+import { inject, Service, Signal } from "@angular/core";
 import { toSignal } from "@angular/core/rxjs-interop";
 import { MatSnackBar } from "@angular/material/snack-bar";
 import {
@@ -6,7 +6,6 @@ import {
     concatWith,
     defer,
     distinctUntilChanged,
-    filter,
     finalize,
     from,
     map,
@@ -37,10 +36,11 @@ import { IErgConnectionStatus } from "./../../common.interfaces";
 import { ErgConnectionService } from "./erg-connection.service";
 import { readDeviceInfo } from "./erg.utilities";
 
-@Injectable({
-    providedIn: "root",
-})
+@Service()
 export class ErgGenericDataService {
+    private readonly snackBar: MatSnackBar = inject(MatSnackBar);
+    private readonly ergConnectionService: ErgConnectionService = inject(ErgConnectionService);
+
     readonly deviceInfo$: Observable<IDeviceInformation> = this.ergConnectionService.connectionStatus$().pipe(
         map(
             (ergConnectionStatus: IErgConnectionStatus): boolean =>
@@ -55,11 +55,6 @@ export class ErgGenericDataService {
     readonly deviceInfo: Signal<IDeviceInformation> = toSignal(this.deviceInfo$, {
         initialValue: {} as IDeviceInformation,
     });
-
-    constructor(
-        private snackBar: MatSnackBar,
-        private ergConnectionService: ErgConnectionService,
-    ) {}
 
     async getOtaCharacteristics(): Promise<IOtaCharacteristics> {
         const primaryService =
@@ -77,14 +72,9 @@ export class ErgGenericDataService {
 
     streamMonitorBatteryLevel$(): Observable<number> {
         return this.ergConnectionService.batteryCharacteristic$.pipe(
-            filter(
-                (
-                    batteryCharacteristic: BluetoothRemoteGATTCharacteristic | undefined,
-                ): batteryCharacteristic is BluetoothRemoteGATTCharacteristic =>
-                    batteryCharacteristic !== undefined,
-            ),
-            switchMap((batteryCharacteristic: BluetoothRemoteGATTCharacteristic): Observable<number> =>
-                this.observeBattery$(batteryCharacteristic),
+            switchMap(
+                (batteryCharacteristic: BluetoothRemoteGATTCharacteristic | undefined): Observable<number> =>
+                    batteryCharacteristic === undefined ? of(0) : this.observeBattery$(batteryCharacteristic),
             ),
             retry({
                 count: 4,

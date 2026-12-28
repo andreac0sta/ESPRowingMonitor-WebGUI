@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, Signal } from "@angular/core";
+import { Component, computed, inject, Signal } from "@angular/core";
 import { toSignal } from "@angular/core/rxjs-interop";
 import { MatIconButton } from "@angular/material/button";
 import { MatIcon } from "@angular/material/icon";
@@ -14,14 +14,17 @@ import { MetricsService } from "../../../common/services/metrics.service";
 @Component({
     selector: "app-connect-heart-rate-button",
     templateUrl: "./connect-heart-rate-button.component.html",
-    styleUrls: ["./connect-heart-rate-button.component.scss"],
-    changeDetection: ChangeDetectionStrategy.OnPush,
+    styleUrl: "./connect-heart-rate-button.component.scss",
     imports: [MatIcon, MatTooltip, MatIconButton],
     host: {
         "[style.display]": "this.heartRateMonitorMode() === 'off' ? 'contents' : 'block'",
     },
 })
 export class ConnectHeartRateButtonComponent {
+    private readonly configManager: ConfigManagerService = inject(ConfigManagerService);
+    private readonly metricsService: MetricsService = inject(MetricsService);
+    private readonly heartRateService: HeartRateService = inject(HeartRateService);
+
     readonly BleServiceNames: typeof BleServiceNames = BleServiceNames;
 
     readonly heartRateMonitorMode: Signal<HeartRateMonitorMode> = toSignal(
@@ -37,13 +40,15 @@ export class ConnectHeartRateButtonComponent {
             requireSync: true,
         },
     );
-    readonly isBleAvailable: boolean = isSecureContext === true && navigator.bluetooth !== undefined;
+    readonly buttonLabel: Signal<string> = computed((): string => {
+        const connectionStatus: IHRConnectionStatus = this.hrConnectionStatus();
 
-    constructor(
-        private configManager: ConfigManagerService,
-        private metricsService: MetricsService,
-        private heartRateService: HeartRateService,
-    ) {}
+        return (
+            connectionStatus.deviceName ??
+            (connectionStatus.status === "searching" ? "Searching" : "Connect HRM")
+        );
+    });
+    readonly isBleAvailable: boolean = isSecureContext === true && navigator.bluetooth !== undefined;
 
     async heartRateMonitorDiscovery(): Promise<void> {
         await this.heartRateService.discover();

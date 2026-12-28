@@ -1,25 +1,26 @@
+import { signal } from "@angular/core";
 import { ComponentFixture, TestBed } from "@angular/core/testing";
-import { ReactiveFormsModule } from "@angular/forms";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { form } from "@angular/forms/signals";
+import { beforeEach, describe, expect, it, Mock, vi } from "vitest";
 
-import {
-    IRowerSettings,
-    IStrokeDetectionSettings,
-    ProfileData,
-    StrokeDetectionType,
-} from "../../../../common/common.interfaces";
+import { IRowerSettings, ProfileData, StrokeDetectionType } from "../../../../common/common.interfaces";
 import { CUSTOM_PROFILE_KEY } from "../../../../common/data/standard-profiles";
 import { RowingProfileService } from "../../../../common/services/rowing-profile.service";
+import { createMockRowingProfileService } from "../settings-dialog.test.helpers";
 
-import { RowingSettingsComponent } from "./rowing-settings.component";
+import {
+    createRowingSettingsModel,
+    RowingSettingsComponent,
+    RowingSettingsFields,
+    rowingSettingsSchema,
+} from "./rowing-settings.component";
 
 describe("RowingSettingsComponent", (): void => {
     let component: RowingSettingsComponent;
     let fixture: ComponentFixture<RowingSettingsComponent>;
-    let mockRowingProfileService: Pick<
-        RowingProfileService,
-        "getAllProfiles" | "getProfile" | "saveAsCustomProfile"
-    >;
+    let fields: RowingSettingsFields;
+    let profileAppliedSpy: Mock<() => void>;
+    let mockRowingProfileService: ReturnType<typeof createMockRowingProfileService>;
 
     const mockRowerSettings: IRowerSettings = {
         generalSettings: {
@@ -39,7 +40,7 @@ describe("RowingSettingsComponent", (): void => {
             },
             sensorSignalSettings: {
                 rotationDebounceTime: 25,
-                rowingStoppedThreshold: 3000,
+                rowingStoppedThreshold: 10,
             },
             dragFactorSettings: {
                 goodnessOfFitThreshold: 0.96,
@@ -53,7 +54,6 @@ describe("RowingSettingsComponent", (): void => {
                 impulseDataArrayLength: 6,
                 minimumPoweredTorque: 0.01,
                 minimumDragTorque: 0.005,
-                minimumRecoverySlopeMargin: 0.05,
                 minimumRecoverySlope: 0.1,
                 minimumRecoveryTime: 400,
                 minimumDriveTime: 200,
@@ -74,7 +74,7 @@ describe("RowingSettingsComponent", (): void => {
             },
             sensorSignalSettings: {
                 rotationDebounceTime: 30,
-                rowingStoppedThreshold: 2500,
+                rowingStoppedThreshold: 12,
             },
             dragFactorSettings: {
                 goodnessOfFitThreshold: 0.95,
@@ -88,7 +88,6 @@ describe("RowingSettingsComponent", (): void => {
                 impulseDataArrayLength: 8,
                 minimumPoweredTorque: 0.02,
                 minimumDragTorque: 0.01,
-                minimumRecoverySlopeMargin: 0.1,
                 minimumRecoverySlope: 0.2,
                 minimumRecoveryTime: 500,
                 minimumDriveTime: 250,
@@ -97,13 +96,53 @@ describe("RowingSettingsComponent", (): void => {
         },
     };
 
-    beforeEach(async (): Promise<void> => {
-        mockRowingProfileService = {
-            getAllProfiles: vi.fn(),
-            getProfile: vi.fn(),
-            saveAsCustomProfile: vi.fn(),
-        };
+    const createFields = (
+        rowerSettings: IRowerSettings = mockRowerSettings,
+        isConnected: boolean = true,
+    ): RowingSettingsFields =>
+        TestBed.runInInjectionContext((): RowingSettingsFields =>
+            form(
+                signal(createRowingSettingsModel(rowerSettings.rowingSettings)),
+                rowingSettingsSchema({
+                    isConnected,
+                    isRuntimeSettingsEnabled: rowerSettings.generalSettings.isRuntimeSettingsEnabled === true,
+                    isCompiledWithDouble: rowerSettings.generalSettings.isCompiledWithDouble === true,
+                }),
+            ),
+        );
 
+    const createComponent = (
+        rowingFields: RowingSettingsFields,
+        rowerSettings: IRowerSettings = mockRowerSettings,
+    ): ComponentFixture<RowingSettingsComponent> => {
+        const created = TestBed.createComponent(RowingSettingsComponent);
+        created.componentRef.setInput("fields", rowingFields);
+        created.componentRef.setInput("rowerSettings", rowerSettings);
+        created.componentRef.setInput("isSmallScreen", false);
+
+        return created;
+    };
+
+    const hasError = (field: { errors: () => ReadonlyArray<{ kind: string }> }, kind: string): boolean =>
+        field.errors().some((error: { kind: string }): boolean => error.kind === kind);
+
+    const getFormFieldByLabel = (
+        rowingFixture: ComponentFixture<RowingSettingsComponent>,
+        label: string,
+    ): HTMLElement | undefined =>
+        Array.from<HTMLElement>(rowingFixture.nativeElement.querySelectorAll("mat-form-field")).find(
+            (formField: HTMLElement): boolean =>
+                formField.querySelector("mat-label")?.textContent?.trim() === label,
+        );
+
+    const render = async (rowingFixture: ComponentFixture<RowingSettingsComponent>): Promise<void> => {
+        rowingFixture.detectChanges();
+        await rowingFixture.whenStable();
+        rowingFixture.detectChanges();
+    };
+
+    beforeEach(async (): Promise<void> => {
+        mockRowingProfileService = createMockRowingProfileService();
         vi.mocked(mockRowingProfileService.getAllProfiles).mockReturnValue({
             "test-profile": mockProfileData,
             [CUSTOM_PROFILE_KEY]: mockProfileData,
@@ -112,322 +151,285 @@ describe("RowingSettingsComponent", (): void => {
         vi.mocked(mockRowingProfileService.getProfile).mockReturnValue(mockProfileData);
 
         await TestBed.configureTestingModule({
-            imports: [RowingSettingsComponent, ReactiveFormsModule],
+            imports: [RowingSettingsComponent],
             providers: [{ provide: RowingProfileService, useValue: mockRowingProfileService }],
         }).compileComponents();
 
-        fixture = TestBed.createComponent(RowingSettingsComponent);
+        fields = createFields();
+        fixture = createComponent(fields);
         component = fixture.componentInstance;
-
-        fixture.componentRef.setInput("rowerSettings", mockRowerSettings);
-        fixture.componentRef.setInput("isConnected", true);
-        fixture.componentRef.setInput("isSmallScreen", false);
-        // do not call whenStable here becuase some tests rely on ngOnInit not having been called yet
+        profileAppliedSpy = vi.fn();
+        component.profileApplied.subscribe(profileAppliedSpy);
     });
 
-    describe("Component Creation & Initialization", (): void => {
+    describe("as part of component creation", (): void => {
         it("should instantiate the component", (): void => {
             expect(component).toBeTruthy();
         });
 
-        it("should initialize the form with all controls and default values", async (): Promise<void> => {
+        it("should block native form submission", async (): Promise<void> => {
             await fixture.whenStable();
+            const formElement: HTMLFormElement = fixture.nativeElement.querySelector("form");
+            const submitEvent = new Event("submit", { bubbles: true, cancelable: true });
 
-            expect(component.settingsForm).toBeDefined();
-            expect(component.settingsForm.controls.machineSettings).toBeDefined();
-            expect(component.settingsForm.controls.sensorSignalSettings).toBeDefined();
-            expect(component.settingsForm.controls.dragFactorSettings).toBeDefined();
-            expect(component.settingsForm.controls.strokeDetectionSettings).toBeDefined();
-            expect(component.settingsForm.controls.machineSettings.disabled).toBe(false);
-            expect(component.settingsForm.controls.sensorSignalSettings.disabled).toBe(false);
-            expect(component.settingsForm.controls.dragFactorSettings.disabled).toBe(false);
-            expect(component.settingsForm.controls.strokeDetectionSettings.disabled).toBe(false);
-        });
+            formElement.dispatchEvent(submitEvent);
 
-        it("should patch form values from @Input rowerSettings on ngOnInit", async (): Promise<void> => {
-            await fixture.whenStable();
-
-            expect(component.settingsForm.value.machineSettings?.flywheelInertia).toBe(0.05);
-            expect(component.settingsForm.value.machineSettings?.magicConstant).toBe(2.8);
-            expect(component.settingsForm.value.sensorSignalSettings?.rotationDebounceTime).toBe(25);
-            expect(component.settingsForm.value.dragFactorSettings?.goodnessOfFitThreshold).toBe(0.96);
-            expect(component.settingsForm.value.strokeDetectionSettings?.strokeDetectionType).toBe(
-                StrokeDetectionType.Torque,
-            );
+            expect(submitEvent.defaultPrevented).toBe(true);
         });
     });
 
-    describe("Form Enable/Disable Logic", (): void => {
-        it("should enable the form when both isConnected and isRuntimeSettingsEnabled are true", async (): Promise<void> => {
-            fixture.componentRef.setInput("isConnected", true);
-            const enabledRowingSettings = {
-                ...mockRowerSettings,
-                generalSettings: {
-                    ...mockRowerSettings.generalSettings,
-                    isRuntimeSettingsEnabled: true,
-                },
-            };
-            fixture.componentRef.setInput("rowerSettings", enabledRowingSettings);
-            await fixture.whenStable();
+    describe("as part of template rendering", (): void => {
+        it("should show the recovery datapoints error without the slider being touched", async (): Promise<void> => {
+            fields.sensorSignalSettings.rotationDebounceTime().value.set(25);
+            fields.dragFactorSettings.maxDragFactorRecoveryPeriod().value.set(30);
 
-            expect(component.settingsForm.enabled).toBe(true);
+            await render(fixture);
+
+            expect(fields.dragFactorSettings.maxDragFactorRecoveryPeriod().touched()).toBe(false);
+            expect(fixture.nativeElement.textContent).toContain(
+                "Value yields too many data points (max 1000)",
+            );
         });
 
-        describe("should keep the form disabled", (): void => {
-            it("when isConnected is false", async (): Promise<void> => {
-                fixture.componentRef.setInput("isConnected", false);
-                const enabledRowingSettings = {
-                    ...mockRowerSettings,
-                    generalSettings: {
-                        ...mockRowerSettings.generalSettings,
-                        isRuntimeSettingsEnabled: true,
-                    },
-                };
-                fixture.componentRef.setInput("rowerSettings", enabledRowingSettings);
-                await fixture.whenStable();
+        it("should disable the inputs when the tree is disabled", async (): Promise<void> => {
+            const disconnectedFixture = createComponent(createFields(mockRowerSettings, false));
 
-                expect(component.settingsForm.disabled).toBe(true);
+            await render(disconnectedFixture);
+
+            const input = getFormFieldByLabel(disconnectedFixture, "Flywheel Inertia")?.querySelector(
+                "input",
+            );
+
+            expect(input?.disabled).toBe(true);
+        });
+
+        it("should enable the inputs when the tree is enabled", async (): Promise<void> => {
+            await render(fixture);
+
+            const input = getFormFieldByLabel(fixture, "Flywheel Inertia")?.querySelector("input");
+
+            expect(input?.disabled).toBe(false);
+        });
+
+        it("should show a bound's message only once the field is blurred", async (): Promise<void> => {
+            fields.machineSettings.flywheelInertia().value.set(200);
+            await render(fixture);
+            const formField = getFormFieldByLabel(fixture, "Flywheel Inertia");
+
+            expect(formField?.querySelector("mat-error")).toBeNull();
+
+            formField?.querySelector("input")?.dispatchEvent(new Event("blur"));
+            await render(fixture);
+
+            expect(formField?.querySelector("mat-error")?.textContent?.trim()).toBe("Maximum value is 100");
+        });
+
+        it("should fall back to a generic message for input the browser cannot parse", async (): Promise<void> => {
+            await render(fixture);
+            const formField = getFormFieldByLabel(fixture, "Flywheel Inertia");
+            const input = formField?.querySelector("input");
+
+            // a script cannot type an unparsable number, so the validity flag the browser would set is stubbed on the element
+            Object.defineProperty(input, "validity", { value: { badInput: true }, configurable: true });
+            input?.dispatchEvent(new Event("input"));
+            input?.dispatchEvent(new Event("blur"));
+            await render(fixture);
+
+            expect(fields.machineSettings.flywheelInertia().errors()[0]?.kind).toBe("parse");
+            expect(formField?.querySelector("mat-error")?.textContent?.trim()).toBe("Invalid value");
+        });
+    });
+
+    describe("as part of model creation", (): void => {
+        it("should map every settings group into the model", (): void => {
+            const model = createRowingSettingsModel(mockRowerSettings.rowingSettings);
+
+            expect(model.machineSettings.flywheelInertia).toBe(0.05);
+            expect(model.machineSettings.magicConstant).toBe(2.8);
+            expect(model.sensorSignalSettings.rotationDebounceTime).toBe(25);
+            expect(model.dragFactorSettings.goodnessOfFitThreshold).toBe(0.96);
+            expect(model.strokeDetectionSettings.strokeDetectionType).toBe(StrokeDetectionType.Torque);
+        });
+
+        it("should not alias the settings it was given", (): void => {
+            const model = createRowingSettingsModel(mockRowerSettings.rowingSettings);
+
+            model.machineSettings.flywheelInertia = 99;
+
+            expect(mockRowerSettings.rowingSettings.machineSettings.flywheelInertia).toBe(0.05);
+        });
+    });
+
+    describe("as part of field availability", (): void => {
+        it("should enable the tree when connected and runtime settings are on", (): void => {
+            expect(fields().disabled()).toBe(false);
+        });
+
+        describe("should keep the tree disabled", (): void => {
+            it("when isConnected is false", (): void => {
+                const disconnectedFields = createFields(mockRowerSettings, false);
+
+                expect(disconnectedFields().disabled()).toBe(true);
             });
 
-            it("when isRuntimeSettingsEnabled is false", async (): Promise<void> => {
-                fixture.componentRef.setInput("isConnected", true);
-                const disabledRowingSettings = {
+            it("when isRuntimeSettingsEnabled is false", (): void => {
+                const lockedFields = createFields({
                     ...mockRowerSettings,
                     generalSettings: {
                         ...mockRowerSettings.generalSettings,
                         isRuntimeSettingsEnabled: false,
                     },
-                };
-                fixture.componentRef.setInput("rowerSettings", disabledRowingSettings);
-                await fixture.whenStable();
+                });
 
-                expect(component.settingsForm.disabled).toBe(true);
+                expect(lockedFields().disabled()).toBe(true);
             });
         });
     });
 
-    describe("Form Validators & Dynamic Validation", (): void => {
-        it("should set correct max validator for impulseDataArrayLength based on isCompiledWithDouble", async (): Promise<void> => {
-            await fixture.whenStable();
-            const impulseControl =
-                component.settingsForm.controls.strokeDetectionSettings.controls.impulseDataArrayLength;
+    describe("as part of schema validation", (): void => {
+        it("should cap impulseDataArrayLength at 15 when compiled with double", (): void => {
+            const impulseField = fields.strokeDetectionSettings.impulseDataArrayLength;
 
-            // with isCompiledWithDouble = true, max should be 15
-            impulseControl.setValue(16);
-            expect(impulseControl.hasError("max")).toBe(true);
+            impulseField().value.set(16);
 
-            impulseControl.setValue(15);
-            expect(impulseControl.hasError("max")).toBe(false);
+            expect(hasError(impulseField(), "max")).toBe(true);
 
-            const rowerSettingsWithoutDouble = {
-                ...mockRowerSettings,
-                generalSettings: {
-                    ...mockRowerSettings.generalSettings,
-                    isCompiledWithDouble: false,
-                },
-            };
-            fixture.componentRef.setInput("rowerSettings", rowerSettingsWithoutDouble);
-            component.ngOnInit();
-            await fixture.whenStable();
+            impulseField().value.set(15);
 
-            // max should now be 18
-            impulseControl.setValue(19);
-            expect(impulseControl.hasError("max")).toBe(true);
-
-            impulseControl.setValue(18);
-            expect(impulseControl.hasError("max")).toBe(false);
+            expect(hasError(impulseField(), "max")).toBe(false);
         });
 
-        it("should emit isFormValidChange when form validity changes", async (): Promise<void> => {
-            vi.spyOn(component.isFormValidChange, "emit");
-
-            component.settingsForm.patchValue({
-                machineSettings: { flywheelInertia: 0.1 },
+        it("should cap impulseDataArrayLength at 18 when not compiled with double", (): void => {
+            const singlePrecisionFields = createFields({
+                ...mockRowerSettings,
+                generalSettings: { ...mockRowerSettings.generalSettings, isCompiledWithDouble: false },
             });
+            const impulseField = singlePrecisionFields.strokeDetectionSettings.impulseDataArrayLength;
 
-            await fixture.whenStable();
-            expect(component.isFormValidChange.emit).toHaveBeenCalled();
+            impulseField().value.set(19);
+
+            expect(hasError(impulseField(), "max")).toBe(true);
+
+            impulseField().value.set(18);
+
+            expect(hasError(impulseField(), "max")).toBe(false);
+        });
+
+        it("should report the bound in the message of a rejected value", (): void => {
+            fields.machineSettings.flywheelInertia().value.set(200);
+
+            expect(fields.machineSettings.flywheelInertia().errors()[0].message).toBe("Maximum value is 100");
+        });
+
+        it("should report a required message for an emptied field", (): void => {
+            // an emptied number input writes null into the number-typed model
+            fields.machineSettings.flywheelInertia().value.set(null as unknown as number);
+
+            expect(fields.machineSettings.flywheelInertia().errors()[0].message).toBe("Field is required");
+        });
+
+        it("should render the magic constant bound to four decimals", (): void => {
+            fields.machineSettings.magicConstant().value.set(0);
+
+            expect(fields.machineSettings.magicConstant().errors()[0].message).toBe(
+                "Minimum value is 0.0286",
+            );
         });
     });
 
-    describe("Dynamic Field State Management", (): void => {
-        beforeEach(async (): Promise<void> => {
-            const enabledRowingSettings = {
-                ...mockRowerSettings,
-                generalSettings: {
-                    ...mockRowerSettings.generalSettings,
-                    isRuntimeSettingsEnabled: true,
-                },
-            };
-            fixture.componentRef.setInput("rowerSettings", enabledRowingSettings);
-            fixture.componentRef.setInput("isConnected", true);
-            await fixture.whenStable();
-        });
-
-        describe("when strokeDetectionType is set to Torque (legacy firmware)", (): void => {
-            it("should disable minimumRecoverySlope field", (): void => {
-                const minimumRecoverySlope =
-                    component.settingsForm.controls.strokeDetectionSettings.controls.minimumRecoverySlope;
-
-                component.settingsForm.controls.strokeDetectionSettings.controls.strokeDetectionType.setValue(
-                    StrokeDetectionType.Torque,
-                );
-
-                expect(minimumRecoverySlope.disabled).toBe(true);
+    describe("as part of dynamic field state management", (): void => {
+        describe("when strokeDetectionType is Torque", (): void => {
+            beforeEach((): void => {
+                fields.strokeDetectionSettings.strokeDetectionType().value.set(StrokeDetectionType.Torque);
             });
 
-            it("should enable minimumRecoverySlopeMargin field when value is not NaN", (): void => {
-                const minimumRecoverySlopeMargin =
-                    component.settingsForm.controls.strokeDetectionSettings.controls
-                        .minimumRecoverySlopeMargin;
+            it("should disable minimumRecoverySlope", (): void => {
+                expect(fields.strokeDetectionSettings.minimumRecoverySlope().disabled()).toBe(true);
+            });
 
-                component.settingsForm.controls.strokeDetectionSettings.controls.strokeDetectionType.setValue(
-                    StrokeDetectionType.Torque,
-                );
+            it("should leave an out-of-range minimumRecoverySlope out of the tree validity", (): void => {
+                fields.strokeDetectionSettings.minimumRecoverySlope().value.set(100);
 
-                // legacy firmware has non-NaN value, so field should be enabled
-                expect(minimumRecoverySlopeMargin.enabled).toBe(true);
+                expect(fields().valid()).toBe(true);
+
+                fields.strokeDetectionSettings.strokeDetectionType().value.set(StrokeDetectionType.Slope);
+
+                expect(fields().valid()).toBe(false);
             });
         });
 
-        describe("when strokeDetectionType is set to Slope", (): void => {
-            it("should enable minimumRecoverySlope field", async (): Promise<void> => {
-                await fixture.whenStable();
-                const minimumRecoverySlope =
-                    component.settingsForm.controls.strokeDetectionSettings.controls.minimumRecoverySlope;
-
-                component.settingsForm.controls.strokeDetectionSettings.controls.strokeDetectionType.setValue(
-                    StrokeDetectionType.Slope,
-                );
-
-                await fixture.whenStable();
-                expect(minimumRecoverySlope.enabled).toBe(true);
+        describe("when strokeDetectionType is Slope", (): void => {
+            beforeEach((): void => {
+                fields.strokeDetectionSettings.strokeDetectionType().value.set(StrokeDetectionType.Slope);
             });
 
-            it("should disable minimumRecoverySlopeMargin field", async (): Promise<void> => {
-                const minimumRecoverySlopeMargin =
-                    component.settingsForm.controls.strokeDetectionSettings.controls
-                        .minimumRecoverySlopeMargin;
-
-                component.settingsForm.controls.strokeDetectionSettings.controls.strokeDetectionType.setValue(
-                    StrokeDetectionType.Slope,
-                );
-
-                await fixture.whenStable();
-                expect(minimumRecoverySlopeMargin.disabled).toBe(true);
+            it("should enable minimumRecoverySlope", (): void => {
+                expect(fields.strokeDetectionSettings.minimumRecoverySlope().disabled()).toBe(false);
             });
         });
 
-        it("should not change field states when isRuntimeSettingsEnabled is false", async (): Promise<void> => {
-            const disabledRowingSettings = {
+        it("should keep minimumRecoverySlope disabled regardless of type when runtime settings are off", (): void => {
+            const lockedFields = createFields({
                 ...mockRowerSettings,
                 generalSettings: { ...mockRowerSettings.generalSettings, isRuntimeSettingsEnabled: false },
-            };
-            fixture.componentRef.setInput("rowerSettings", disabledRowingSettings);
-            await fixture.whenStable();
-
-            const minimumRecoverySlope =
-                component.settingsForm.controls.strokeDetectionSettings.controls.minimumRecoverySlope;
-            const minimumRecoverySlopeMargin =
-                component.settingsForm.controls.strokeDetectionSettings.controls.minimumRecoverySlopeMargin;
-
-            const isInitialRecoverySlopeState = minimumRecoverySlope.disabled;
-
-            const isInitialRecoverySlopeMarginState = minimumRecoverySlopeMargin.disabled;
-
-            component.settingsForm.controls.strokeDetectionSettings.controls.strokeDetectionType.setValue(
-                StrokeDetectionType.Slope,
-            );
-
-            expect(minimumRecoverySlope.disabled).toBe(isInitialRecoverySlopeState);
-            expect(minimumRecoverySlopeMargin.disabled).toBe(isInitialRecoverySlopeMarginState);
-        });
-
-        describe("minimumRecoverySlopeMargin with new firmware (NaN value)", (): void => {
-            beforeEach(async (): Promise<void> => {
-                const newFirmwareSettings = {
-                    ...mockRowerSettings,
-                    generalSettings: {
-                        ...mockRowerSettings.generalSettings,
-                        isRuntimeSettingsEnabled: true,
-                    },
-                    rowingSettings: {
-                        ...mockRowerSettings.rowingSettings,
-                        strokeDetectionSettings: {
-                            ...mockRowerSettings.rowingSettings.strokeDetectionSettings,
-                            minimumRecoverySlopeMargin: NaN,
-                        },
-                    },
-                };
-                fixture.componentRef.setInput("rowerSettings", newFirmwareSettings);
-                fixture.componentRef.setInput("isConnected", true);
-                await fixture.whenStable();
             });
 
-            it("should always disable minimumRecoverySlopeMargin field when value is NaN", (): void => {
-                const minimumRecoverySlopeMargin =
-                    component.settingsForm.controls.strokeDetectionSettings.controls
-                        .minimumRecoverySlopeMargin;
+            lockedFields.strokeDetectionSettings.strokeDetectionType().value.set(StrokeDetectionType.Slope);
 
-                // even with Torque mode, field should be disabled for new firmware
-                component.settingsForm.controls.strokeDetectionSettings.controls.strokeDetectionType.setValue(
-                    StrokeDetectionType.Torque,
-                );
-
-                expect(minimumRecoverySlopeMargin.disabled).toBe(true);
-            });
-
-            it("should return false for showMinimumRecoverySlopeMargin signal", (): void => {
-                expect(component.showMinimumRecoverySlopeMargin()).toBe(false);
-            });
+            expect(lockedFields.strokeDetectionSettings.minimumRecoverySlope().disabled()).toBe(true);
         });
     });
 
-    describe("Profile Management", (): void => {
-        beforeEach(async (): Promise<void> => {
-            const enabledRowingSettings = {
-                ...mockRowerSettings,
-                generalSettings: {
-                    ...mockRowerSettings.generalSettings,
-                    isRuntimeSettingsEnabled: true,
-                },
-            };
-            fixture.componentRef.setInput("rowerSettings", enabledRowingSettings);
-            await fixture.whenStable();
+    describe("as part of profile management", (): void => {
+        it("should list the profiles the service provides", (): void => {
+            expect(component.availableProfiles).toEqual({
+                "test-profile": mockProfileData,
+                [CUSTOM_PROFILE_KEY]: mockProfileData,
+            });
         });
 
         describe("loadProfile", (): void => {
-            it("should load a profile and patch form values if profileKey is valid and runtime settings enabled", (): void => {
+            it("should apply the profile values when the key is valid", (): void => {
                 component.loadProfile("test-profile");
 
                 expect(mockRowingProfileService.getProfile).toHaveBeenCalledWith("test-profile");
-                expect(component.settingsForm.value.machineSettings?.flywheelInertia).toBe(0.06);
-                expect(component.settingsForm.value.machineSettings?.magicConstant).toBe(3.0);
-                expect(component.isProfileLoaded).toBe(true);
+                expect(fields.machineSettings.flywheelInertia().value()).toBe(0.06);
+                expect(fields.machineSettings.magicConstant().value()).toBe(3.0);
+                expect(profileAppliedSpy).toHaveBeenCalledOnce();
+            });
+
+            it("should clear dirty so an applied profile is not mistaken for an edit", (): void => {
+                fields.machineSettings().markAsDirty();
+
+                component.loadProfile("test-profile");
+
+                expect(fields().dirty()).toBe(false);
+                expect(profileAppliedSpy).toHaveBeenCalledOnce();
             });
 
             it("should not load a profile when profileKey is undefined", (): void => {
                 component.loadProfile(undefined);
 
                 expect(mockRowingProfileService.getProfile).not.toHaveBeenCalled();
-                expect(component.isProfileLoaded).toBe(false);
+                expect(profileAppliedSpy).not.toHaveBeenCalled();
             });
 
-            it("should not load a profile when isRuntimeSettingsEnabled is false", async (): Promise<void> => {
-                const disabledRowingSettings = {
+            it("should not load a profile when isRuntimeSettingsEnabled is false", (): void => {
+                const lockedSettings: IRowerSettings = {
                     ...mockRowerSettings,
                     generalSettings: {
                         ...mockRowerSettings.generalSettings,
                         isRuntimeSettingsEnabled: false,
                     },
                 };
-                fixture.componentRef.setInput("rowerSettings", disabledRowingSettings);
-                await fixture.whenStable();
+                const lockedFixture = createComponent(createFields(lockedSettings), lockedSettings);
+                const lockedProfileAppliedSpy = vi.fn();
+                lockedFixture.componentInstance.profileApplied.subscribe(lockedProfileAppliedSpy);
 
-                component.loadProfile("test-profile");
+                lockedFixture.componentInstance.loadProfile("test-profile");
 
                 expect(mockRowingProfileService.getProfile).not.toHaveBeenCalled();
-                expect(component.isProfileLoaded).toBe(false);
+                expect(lockedProfileAppliedSpy).not.toHaveBeenCalled();
             });
 
             it("should not load a profile when profileData is not found", (): void => {
@@ -436,240 +438,32 @@ describe("RowingSettingsComponent", (): void => {
                 component.loadProfile("non-existent-profile");
 
                 expect(mockRowingProfileService.getProfile).toHaveBeenCalledWith("non-existent-profile");
-                expect(component.isProfileLoaded).toBe(false);
-            });
-
-            it("should set _isProfileLoaded to true after loading a profile", (): void => {
-                expect(component.isProfileLoaded).toBe(false);
-
-                component.loadProfile("test-profile");
-
-                expect(component.isProfileLoaded).toBe(true);
-            });
-
-            describe("minimumRecoverySlopeMargin handling for different firmware/profile combinations", (): void => {
-                it("should use NaN when current firmware has NaN (new firmware)", async (): Promise<void> => {
-                    const newFirmwareSettings = {
-                        ...mockRowerSettings,
-                        generalSettings: {
-                            ...mockRowerSettings.generalSettings,
-                            isRuntimeSettingsEnabled: true,
-                        },
-                        rowingSettings: {
-                            ...mockRowerSettings.rowingSettings,
-                            strokeDetectionSettings: {
-                                ...mockRowerSettings.rowingSettings.strokeDetectionSettings,
-                                minimumRecoverySlopeMargin: NaN,
-                            },
-                        },
-                    };
-                    fixture.componentRef.setInput("rowerSettings", newFirmwareSettings);
-
-                    component.loadProfile("test-profile");
-
-                    const loadedValue =
-                        component.settingsForm.getRawValue().strokeDetectionSettings
-                            .minimumRecoverySlopeMargin;
-                    expect(Number.isNaN(loadedValue)).toBe(true);
-                });
-
-                it("should use 0 when current firmware has valid number (legacy) but profile has NaN (from new firmware)", async (): Promise<void> => {
-                    const legacyFirmwareSettings = {
-                        ...mockRowerSettings,
-                        generalSettings: {
-                            ...mockRowerSettings.generalSettings,
-                            isRuntimeSettingsEnabled: true,
-                        },
-                    };
-                    fixture.componentRef.setInput("rowerSettings", legacyFirmwareSettings);
-                    await fixture.whenStable();
-
-                    const newFirmwareProfile: ProfileData = {
-                        ...mockProfileData,
-                        settings: {
-                            ...mockProfileData.settings,
-                            strokeDetectionSettings: {
-                                ...mockProfileData.settings.strokeDetectionSettings,
-                                minimumRecoverySlopeMargin: NaN,
-                            },
-                        },
-                    };
-                    vi.mocked(mockRowingProfileService.getProfile).mockReturnValue(newFirmwareProfile);
-
-                    component.loadProfile("test-profile");
-
-                    const loadedValue =
-                        component.settingsForm.value.strokeDetectionSettings?.minimumRecoverySlopeMargin;
-                    expect(loadedValue).toBe(0);
-                });
-
-                it("should use 0 when current firmware has valid number (legacy) but profile has undefined (from JSON)", async (): Promise<void> => {
-                    const legacyFirmwareSettings = {
-                        ...mockRowerSettings,
-                        generalSettings: {
-                            ...mockRowerSettings.generalSettings,
-                            isRuntimeSettingsEnabled: true,
-                        },
-                    };
-                    fixture.componentRef.setInput("rowerSettings", legacyFirmwareSettings);
-                    await fixture.whenStable();
-
-                    const profileWithUndefined: ProfileData = {
-                        ...mockProfileData,
-                        settings: {
-                            ...mockProfileData.settings,
-                            strokeDetectionSettings: {
-                                ...mockProfileData.settings.strokeDetectionSettings,
-                                minimumRecoverySlopeMargin: undefined as unknown as number,
-                            },
-                        },
-                    };
-                    vi.mocked(mockRowingProfileService.getProfile).mockReturnValue(profileWithUndefined);
-
-                    component.loadProfile("test-profile");
-
-                    const loadedValue =
-                        component.settingsForm.value.strokeDetectionSettings?.minimumRecoverySlopeMargin;
-                    expect(loadedValue).toBe(0);
-                });
-
-                it("should use profile value when both current firmware and profife have valid numbers (legacy)", async (): Promise<void> => {
-                    const legacyFirmwareSettings = {
-                        ...mockRowerSettings,
-                        generalSettings: {
-                            ...mockRowerSettings.generalSettings,
-                            isRuntimeSettingsEnabled: true,
-                        },
-                    };
-                    fixture.componentRef.setInput("rowerSettings", legacyFirmwareSettings);
-                    await fixture.whenStable();
-
-                    component.loadProfile("test-profile");
-
-                    const loadedValue =
-                        component.settingsForm.value.strokeDetectionSettings?.minimumRecoverySlopeMargin;
-                    expect(loadedValue).toBe(0.1); // from mockProfileData
-                });
+                expect(profileAppliedSpy).not.toHaveBeenCalled();
             });
         });
     });
 
-    describe("Custom Profile Saving", (): void => {
-        describe("saveAsCustomProfile", (): void => {
-            it("should save as custom profile if form is dirty", (): void => {
-                component.settingsForm.markAsDirty();
-                vi.spyOn(component.settingsForm, "getRawValue").mockReturnValue({
-                    machineSettings: mockProfileData.settings.machineSettings,
-                    sensorSignalSettings: mockProfileData.settings.sensorSignalSettings,
-                    dragFactorSettings: mockProfileData.settings.dragFactorSettings,
-                    strokeDetectionSettings: mockProfileData.settings
-                        .strokeDetectionSettings as Required<IStrokeDetectionSettings>,
-                });
-
-                component.saveAsCustomProfile();
-
-                expect(mockRowingProfileService.saveAsCustomProfile).toHaveBeenCalled();
-                expect(mockRowingProfileService.getAllProfiles).toHaveBeenCalled();
-            });
-
-            it("should not save as custom profile if form is not dirty", (): void => {
-                component.saveAsCustomProfile();
-
-                expect(mockRowingProfileService.saveAsCustomProfile).not.toHaveBeenCalled();
-            });
-
-            it("should update availableProfiles after saving custom profile", (): void => {
-                component.settingsForm.markAsDirty();
-                vi.spyOn(component.settingsForm, "getRawValue").mockReturnValue({
-                    machineSettings: mockProfileData.settings.machineSettings,
-                    sensorSignalSettings: mockProfileData.settings.sensorSignalSettings,
-                    dragFactorSettings: mockProfileData.settings.dragFactorSettings,
-                    strokeDetectionSettings: mockProfileData.settings
-                        .strokeDetectionSettings as Required<IStrokeDetectionSettings>,
-                });
-
-                component.saveAsCustomProfile();
-
-                expect(mockRowingProfileService.saveAsCustomProfile).toHaveBeenCalled();
-                expect(mockRowingProfileService.getAllProfiles).toHaveBeenCalled();
-                expect(component.availableProfiles()).toEqual({
-                    "test-profile": mockProfileData,
-                    [CUSTOM_PROFILE_KEY]: mockProfileData,
-                });
-            });
-
-            it("should omit minimumRecoverySlopeMargin property when value is NaN (for JSON serialization)", (): void => {
-                component.settingsForm.markAsDirty();
-                vi.spyOn(component.settingsForm, "getRawValue").mockReturnValue({
-                    machineSettings: mockProfileData.settings.machineSettings,
-                    sensorSignalSettings: mockProfileData.settings.sensorSignalSettings,
-                    dragFactorSettings: mockProfileData.settings.dragFactorSettings,
-                    strokeDetectionSettings: {
-                        ...mockProfileData.settings.strokeDetectionSettings,
-                        minimumRecoverySlopeMargin: NaN,
-                    },
-                });
-
-                component.saveAsCustomProfile();
-
-                const savedSettings = vi.mocked(mockRowingProfileService.saveAsCustomProfile).mock
-                    .lastCall?.[0];
-                expect(savedSettings?.strokeDetectionSettings).toBeDefined();
-                expect("minimumRecoverySlopeMargin" in savedSettings!.strokeDetectionSettings).toBe(false);
-            });
-
-            it("should keep valid number values when saving (legacy firmware)", (): void => {
-                component.settingsForm.markAsDirty();
-                vi.spyOn(component.settingsForm, "getRawValue").mockReturnValue({
-                    machineSettings: mockProfileData.settings.machineSettings,
-                    sensorSignalSettings: mockProfileData.settings.sensorSignalSettings,
-                    dragFactorSettings: mockProfileData.settings.dragFactorSettings,
-                    strokeDetectionSettings: {
-                        ...mockProfileData.settings.strokeDetectionSettings,
-                        minimumRecoverySlopeMargin: 0.05,
-                    },
-                });
-
-                component.saveAsCustomProfile();
-
-                expect(mockRowingProfileService.saveAsCustomProfile).toHaveBeenCalledWith(
-                    expect.objectContaining({
-                        strokeDetectionSettings: expect.objectContaining({
-                            minimumRecoverySlopeMargin: 0.05,
-                        }),
-                    }),
-                );
-            });
-        });
-    });
-
-    describe("Utility Methods", (): void => {
+    describe("as part of the utility methods", (): void => {
         describe("profileCompareFn", (): void => {
             it("should return 1 if a is custom profile and b is not", (): void => {
                 const a = { key: CUSTOM_PROFILE_KEY, value: mockProfileData };
                 const b = { key: "standard-profile", value: mockProfileData };
 
-                const result = component.profileCompareFn(a, b);
-
-                expect(result).toBe(1);
+                expect(component.profileCompareFn(a, b)).toBe(1);
             });
 
             it("should return -1 if b is custom profile and a is not", (): void => {
                 const a = { key: "standard-profile", value: mockProfileData };
                 const b = { key: CUSTOM_PROFILE_KEY, value: mockProfileData };
 
-                const result = component.profileCompareFn(a, b);
-
-                expect(result).toBe(-1);
+                expect(component.profileCompareFn(a, b)).toBe(-1);
             });
 
             it("should compare keys alphabetically for standard profiles", (): void => {
                 const a = { key: "profile-b", value: mockProfileData };
                 const b = { key: "profile-a", value: mockProfileData };
 
-                const result = component.profileCompareFn(a, b);
-
-                expect(result).toBeGreaterThan(0);
+                expect(component.profileCompareFn(a, b)).toBeGreaterThan(0);
             });
         });
 
@@ -680,132 +474,70 @@ describe("RowingSettingsComponent", (): void => {
             expect(component.formatPercent(0.999)).toBe("99%");
         });
 
-        it("should return the settingsForm instance", (): void => {
-            const form = component.getForm();
+        it("should flag when the two coupled sliders meet", (): void => {
+            fields.sensorSignalSettings.rotationDebounceTime().value.set(8);
 
-            expect(form).toBe(component.settingsForm);
+            expect(component.isRecoveryPeriodAtDebounceLimit()).toBe(true);
+
+            fields.sensorSignalSettings.rotationDebounceTime().value.set(25);
+
+            expect(component.isRecoveryPeriodAtDebounceLimit()).toBe(false);
         });
     });
 
-    describe("Cross-field Validator: maxDragFactorRecoveryPeriod", (): void => {
-        it("should be valid when possibleRecoveryDatapointCount is within allowed range", (): void => {
-            // set values that result in valid calculation: (20 * 1000) / 25 = 800 < 1000
-            component.settingsForm.patchValue({
-                sensorSignalSettings: { rotationDebounceTime: 25 },
-                dragFactorSettings: { maxDragFactorRecoveryPeriod: 20 },
-            });
+    describe("as part of the recovery datapoints cross-field rule", (): void => {
+        const setPeriodAndDebounce = (debounce: number, period: number): void => {
+            fields.sensorSignalSettings.rotationDebounceTime().value.set(debounce);
+            fields.dragFactorSettings.maxDragFactorRecoveryPeriod().value.set(period);
+        };
 
-            expect(component.settingsForm.hasError("maxDragFactorRecoveryPeriodExceeded")).toBe(false);
-            expect(
-                component.settingsForm.controls.dragFactorSettings.controls.maxDragFactorRecoveryPeriod.hasError(
-                    "max",
-                ),
-            ).toBe(false);
+        it("should accept a period within the allowed datapoint count", (): void => {
+            setPeriodAndDebounce(25, 20);
+
+            expect(component.recoveryDatapointsError()).toBeUndefined();
         });
 
-        it("should be invalid when possibleRecoveryDatapointCount exceeds maxAllowedDatapoints", async (): Promise<void> => {
-            await fixture.whenStable();
-            // set values that result in invalid calculation: (30 * 1000) / 25 = 1200 > 1000
-            component.settingsForm.patchValue({
-                sensorSignalSettings: { rotationDebounceTime: 25 },
-                dragFactorSettings: { maxDragFactorRecoveryPeriod: 30 },
-            });
+        it("should reject a period that yields too many datapoints", (): void => {
+            setPeriodAndDebounce(25, 30);
 
-            expect(component.settingsForm.hasError("maxDragFactorRecoveryPeriodExceeded")).toBe(true);
-            expect(
-                component.settingsForm.controls.dragFactorSettings.controls.maxDragFactorRecoveryPeriod.hasError(
-                    "max",
-                ),
-            ).toBe(true);
+            expect(component.recoveryDatapointsError()?.message).toBe(
+                "Value yields too many data points (max 1000)",
+            );
         });
 
-        it("should be valid when rotationDebounceTime is undefined", (): void => {
-            component.settingsForm.patchValue({
-                sensorSignalSettings: { rotationDebounceTime: undefined },
-                dragFactorSettings: { maxDragFactorRecoveryPeriod: 50 },
-            });
+        it("should accept a zero rotation debounce time", (): void => {
+            setPeriodAndDebounce(0, 50);
 
-            expect(component.settingsForm.hasError("maxDragFactorRecoveryPeriodExceeded")).toBe(false);
+            expect(component.recoveryDatapointsError()).toBeUndefined();
         });
 
-        it("should be valid when maxDragFactorRecoveryPeriod is undefined", (): void => {
-            component.settingsForm.patchValue({
-                sensorSignalSettings: { rotationDebounceTime: 25 },
-                dragFactorSettings: { maxDragFactorRecoveryPeriod: undefined },
-            });
+        it("should accept a zero recovery period", (): void => {
+            setPeriodAndDebounce(25, 0);
 
-            expect(component.settingsForm.hasError("maxDragFactorRecoveryPeriodExceeded")).toBe(false);
+            expect(component.recoveryDatapointsError()).toBeUndefined();
         });
 
-        it("should mark maxDragFactorRecoveryPeriod as touched and set errors when validation fails", async (): Promise<void> => {
-            await fixture.whenStable();
-            const maxDragFactorControl =
-                component.settingsForm.controls.dragFactorSettings.controls.maxDragFactorRecoveryPeriod;
+        it("should clear the error once the period comes back into range", (): void => {
+            setPeriodAndDebounce(25, 50);
 
-            maxDragFactorControl.markAsUntouched();
+            expect(component.recoveryDatapointsError()).toBeDefined();
 
-            component.settingsForm.patchValue({
-                sensorSignalSettings: { rotationDebounceTime: 25 },
-                dragFactorSettings: { maxDragFactorRecoveryPeriod: 50 },
-            });
+            fields.dragFactorSettings.maxDragFactorRecoveryPeriod().value.set(10);
 
-            expect(maxDragFactorControl.touched).toBe(true);
-            expect(maxDragFactorControl.hasError("max")).toBe(true);
-        });
-
-        it("should clear errors when validation passes after previously failing", async (): Promise<void> => {
-            await fixture.whenStable();
-            const maxDragFactorControl =
-                component.settingsForm.controls.dragFactorSettings.controls.maxDragFactorRecoveryPeriod;
-
-            component.settingsForm.patchValue({
-                sensorSignalSettings: { rotationDebounceTime: 25 },
-                dragFactorSettings: { maxDragFactorRecoveryPeriod: 50 },
-            });
-
-            expect(maxDragFactorControl.hasError("max")).toBe(true);
-
-            component.settingsForm.patchValue({
-                dragFactorSettings: { maxDragFactorRecoveryPeriod: 10 },
-            });
-
-            expect(maxDragFactorControl.hasError("max")).toBe(false);
+            expect(component.recoveryDatapointsError()).toBeUndefined();
         });
     });
 
-    describe("Edge Cases & Robustness", (): void => {
-        it("should handle missing form control values in validation gracefully", (): void => {
-            expect((): void => {
-                component.settingsForm.patchValue({
-                    sensorSignalSettings: {},
-                    dragFactorSettings: {},
-                });
-                const isValid = component.settingsForm.valid;
-                expect(typeof isValid).toBe("boolean");
-            }).not.toThrow();
+    describe("as part of edge case handling", (): void => {
+        it("should ignore an empty string profileKey in loadProfile", (): void => {
+            component.loadProfile("");
+
+            expect(mockRowingProfileService.getProfile).not.toHaveBeenCalled();
+            expect(profileAppliedSpy).not.toHaveBeenCalled();
         });
 
-        it("should handle missing or malformed input data without throwing", (): void => {
-            expect((): void => {
-                component.loadProfile("");
-                component.saveAsCustomProfile();
-                component.formatPercent(NaN);
-                component.getForm();
-            }).not.toThrow();
-        });
-
-        it("should handle undefined profileKey in loadProfile", (): void => {
-            expect((): void => {
-                component.loadProfile(undefined);
-            }).not.toThrow();
-            expect(component.isProfileLoaded).toBe(false);
-        });
-
-        it("should handle empty string profileKey in loadProfile", (): void => {
-            expect((): void => {
-                component.loadProfile("");
-            }).not.toThrow();
-            expect(component.isProfileLoaded).toBe(false);
+        it("should format a non-numeric value without throwing", (): void => {
+            expect(component.formatPercent(NaN)).toBe("NaN%");
         });
     });
 });

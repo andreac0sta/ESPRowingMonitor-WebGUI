@@ -1,5 +1,5 @@
 import { DecimalPipe } from "@angular/common";
-import { ChangeDetectionStrategy, Component, computed, input, InputSignal, Signal } from "@angular/core";
+import { Component, computed, input, InputSignal, Signal } from "@angular/core";
 
 import { ICalculatedMetrics } from "../../../common/common.interfaces";
 import { RoundNumberPipe } from "../../../common/utils/round-number.pipe";
@@ -23,8 +23,7 @@ export function formatPaceWithTenths(secondsPer500m: number): string {
 @Component({
     selector: "app-concept2-display",
     templateUrl: "./concept2-display.component.html",
-    styleUrls: ["./concept2-display.component.scss"],
-    changeDetection: ChangeDetectionStrategy.OnPush,
+    styleUrl: "./concept2-display.component.scss",
     imports: [DecimalPipe, RoundNumberPipe, SecondsToTimePipe],
 })
 export class Concept2DisplayComponent {

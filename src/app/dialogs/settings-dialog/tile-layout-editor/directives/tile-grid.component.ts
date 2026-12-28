@@ -1,13 +1,15 @@
 import { NgTemplateOutlet } from "@angular/common";
 import {
-    ChangeDetectionStrategy,
+    booleanAttribute,
     Component,
     computed,
-    ContentChild,
+    contentChild,
     effect,
     ElementRef,
+    inject,
     input,
     InputSignal,
+    InputSignalWithTransform,
     OnInit,
     output,
     OutputEmitterRef,
@@ -40,21 +42,20 @@ export { DndTileDefDirective } from "./dnd-tile-def.directive";
     selector: "dnd-tile-grid",
     template: `
         @for (cell of gridCells(); track cell.row + "-" + cell.column) {
-            <dnd-grid-cell [cell]="cell"></dnd-grid-cell>
+            <dnd-grid-cell [cell]="cell" />
         }
         @for (tile of displayTiles(); track tile.id) {
             <dnd-tile-drag [tile]="tile">
                 <ng-container
                     *ngTemplateOutlet="
-                        tileDefinitionDirective?.templateRef ?? null;
+                        tileDefinitionDirective()?.templateRef ?? null;
                         context: tileContext(tile)
                     "
-                ></ng-container>
+                />
             </dnd-tile-drag>
         }
     `,
-    styleUrls: ["./tile-grid.component.scss"],
-    changeDetection: ChangeDetectionStrategy.OnPush,
+    styleUrl: "./tile-grid.component.scss",
     imports: [GridCellComponent, TileDragComponent, NgTemplateOutlet],
     host: {
         "[class.invalid-dropzone]": "coordinator.isDropInvalid()",
@@ -63,8 +64,15 @@ export { DndTileDefDirective } from "./dnd-tile-def.directive";
     },
 })
 export class TileGridComponent implements OnInit {
+    private readonly el: ElementRef<HTMLElement> = inject<ElementRef<HTMLElement>>(ElementRef);
+    readonly coordinator: DragCoordinator = inject(DragCoordinator);
+    private readonly dndState: DndStateService = inject(DndStateService);
+
     readonly dndRows: InputSignal<number> = input<number>(3);
     readonly dndColumns: InputSignal<number> = input<number>(4);
+    readonly dndDisabled: InputSignalWithTransform<boolean, unknown> = input(false, {
+        transform: booleanAttribute,
+    });
 
     /** Committed (non-preview) tiles to render. */
     readonly tiles: InputSignal<Array<PlacedTile>> = input.required<Array<PlacedTile>>();
@@ -74,7 +82,8 @@ export class TileGridComponent implements OnInit {
 
     readonly tileDrop: OutputEmitterRef<TileDragDropResult> = output<TileDragDropResult>();
 
-    @ContentChild(DndTileDefDirective) readonly tileDefinitionDirective: DndTileDefDirective | undefined;
+    readonly tileDefinitionDirective: Signal<DndTileDefDirective | undefined> =
+        contentChild(DndTileDefDirective);
 
     readonly gridCells: Signal<GridCells> = computed((): GridCells =>
         TileGridHelper.generateGridCells(this.dndRows(), this.dndColumns()),
@@ -83,14 +92,11 @@ export class TileGridComponent implements OnInit {
     /** Display tiles (preview during drag, otherwise committed). */
     readonly displayTiles: Signal<Array<PlacedTile>> = this.dndState.displayTiles;
 
-    constructor(
-        private readonly el: ElementRef<HTMLElement>,
-        readonly coordinator: DragCoordinator,
-        private readonly dndState: DndStateService,
-    ) {
+    constructor() {
         // sync the grid's committed tiles and definitions into the DnD state service. It has been verified that this does not create circular dependencies and it is safe and appropriate for this purpose.
-        effect((): void => dndState.committedTiles.set(this.tiles()));
-        effect((): void => dndState.tileDefinitions.set(this.tileDefinitions()));
+        effect((): void => this.dndState.committedTiles.set(this.tiles()));
+        effect((): void => this.dndState.tileDefinitions.set(this.tileDefinitions()));
+        effect((): void => this.dndState.isInteractionDisabled.set(this.dndDisabled()));
 
         this.dndState.drop$.pipe(takeUntilDestroyed()).subscribe((result: TileDragDropResult): void => {
             this.tileDrop.emit(result);

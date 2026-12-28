@@ -1,12 +1,4 @@
-import {
-    ChangeDetectionStrategy,
-    Component,
-    computed,
-    Inject,
-    signal,
-    Signal,
-    WritableSignal,
-} from "@angular/core";
+import { Component, computed, inject, Signal, signal, WritableSignal } from "@angular/core";
 import { MatButton } from "@angular/material/button";
 import {
     MAT_DIALOG_DATA,
@@ -19,14 +11,22 @@ import { MatProgressBar } from "@angular/material/progress-bar";
 
 import { BulkUploadResult, IntervalsIcuService } from "../../../common/services/intervals-icu.service";
 
+interface IBulkUploadProgressDialogData {
+    resetTracking: boolean;
+}
+
 @Component({
     selector: "app-bulk-upload-progress-dialog",
     templateUrl: "./bulk-upload-progress-dialog.component.html",
-    styleUrls: ["./bulk-upload-progress-dialog.component.scss"],
-    changeDetection: ChangeDetectionStrategy.OnPush,
+    styleUrl: "./bulk-upload-progress-dialog.component.scss",
     imports: [MatDialogTitle, MatDialogContent, MatDialogActions, MatButton, MatProgressBar],
 })
 export class BulkUploadProgressDialogComponent {
+    private readonly dialogRef: MatDialogRef<BulkUploadProgressDialogComponent> =
+        inject<MatDialogRef<BulkUploadProgressDialogComponent>>(MatDialogRef);
+    private readonly intervalsService: IntervalsIcuService = inject(IntervalsIcuService);
+    readonly data: IBulkUploadProgressDialogData = inject<IBulkUploadProgressDialogData>(MAT_DIALOG_DATA);
+
     readonly uploaded: WritableSignal<number> = signal<number>(0);
     readonly failed: WritableSignal<number> = signal<number>(0);
     readonly total: WritableSignal<number> = signal<number>(0);
@@ -49,12 +49,7 @@ export class BulkUploadProgressDialogComponent {
         },
     );
 
-    constructor(
-        private dialogRef: MatDialogRef<BulkUploadProgressDialogComponent>,
-        private intervalsService: IntervalsIcuService,
-        @Inject(MAT_DIALOG_DATA)
-        public data: { resetTracking: boolean },
-    ) {
+    constructor() {
         this.dialogRef.disableClose = true;
         void this.startUpload();
     }

@@ -1,7 +1,6 @@
-import { Injectable } from "@angular/core";
+import { Service } from "@angular/core";
 
 import {
-    IExportHandleForces,
     IExportRecord,
     IExportSession,
     IHandleForcesEntity,
@@ -15,6 +14,11 @@ import {
     strokesToBalanceInput,
 } from "../../../common/utils/balance-metrics";
 import {
+    computeAverageStrokeForce,
+    computeMeanForce,
+    computePeakForce,
+} from "../../../common/utils/force-metrics";
+import {
     ISessionAnalysis,
     ISessionAverages,
     ISessionMaximums,
@@ -25,20 +29,9 @@ import {
 
 import { buildLapsFromMarkers, detectLaps } from "./lap-detection";
 
-const findPeakForce = (forces: Array<number>): { peakForce: number; peakForceIndex: number } =>
-    forces.reduce(
-        (
-            accumulator: { peakForce: number; peakForceIndex: number },
-            force: number,
-            index: number,
-        ): { peakForce: number; peakForceIndex: number } =>
-            force > accumulator.peakForce ? { peakForce: force, peakForceIndex: index } : accumulator,
-        { peakForce: 0, peakForceIndex: 0 },
-    );
+type StrokeHandleForces = Pick<IHandleForcesEntity, "handleForces" | "driveLength">;
 
-@Injectable({
-    providedIn: "root",
-})
+@Service()
 export class SessionAnalysisService {
     async loadSession(sessionId: number): Promise<ISessionAnalysis> {
         return appDB.transaction(
@@ -62,7 +55,7 @@ export class SessionAnalysisService {
 
                 const handleForcesMap = this.buildHandleForcesMap(handleForcesEntities);
                 const records = this.buildRecords(metricsEntities);
-                const strokes = this.buildStrokes(metricsEntities, handleForcesMap);
+                const strokes = this.buildStrokes(records, handleForcesMap);
                 const statistics = this.computeStatistics(strokes);
 
                 return {
@@ -99,32 +92,7 @@ export class SessionAnalysisService {
             }),
         );
 
-        const uniqueRecords = new Map<number, ISessionRecord>();
-        for (const record of records) {
-            uniqueRecords.set(record.strokeIndex, record);
-        }
-
-        const strokes: Array<ISessionStroke> = Array.from(uniqueRecords.values()).map(
-            (record: ISessionRecord): ISessionStroke => {
-                const handleForce: IExportHandleForces | undefined =
-                    exportSession.handleForces[record.strokeIndex];
-                const forces: Array<number> = handleForce?.handleForces ?? [];
-                const {
-                    peakForce: computedPeakForce,
-                    peakForceIndex,
-                }: { peakForce: number; peakForceIndex: number } = findPeakForce(forces);
-
-                return {
-                    ...record,
-                    peakForce: computedPeakForce,
-                    peakForcePositionNorm:
-                        forces.length > 1 ? (peakForceIndex / (forces.length - 1)) * 100 : 0,
-                    driveLength: handleForce?.driveLength ?? 0,
-                    handleForces: forces,
-                };
-            },
-        );
-
+        const strokes = this.buildStrokes(records, exportSession.handleForces);
         const sessionId = exportSession.sessionId;
         const statistics = this.computeStatistics(strokes);
         const exportedLaps = exportSession.laps ?? [];
@@ -189,35 +157,23 @@ export class SessionAnalysisService {
     }
 
     private buildStrokes(
-        metricsEntities: Array<IMetricsEntity>,
-        handleForcesMap: Record<number, IHandleForcesEntity>,
+        records: Array<ISessionRecord>,
+        handleForcesByStroke: Record<number, StrokeHandleForces>,
     ): Array<ISessionStroke> {
-        const uniqueByStrokeCount = new Map<number, IMetricsEntity>();
-        for (const metric of metricsEntities) {
-            uniqueByStrokeCount.set(metric.strokeCount, metric);
+        const uniqueByStrokeIndex = new Map<number, ISessionRecord>();
+        for (const record of records) {
+            uniqueByStrokeIndex.set(record.strokeIndex, record);
         }
 
-        return Array.from(uniqueByStrokeCount.values()).map((metric: IMetricsEntity): ISessionStroke => {
-            const forces: Array<number> = handleForcesMap[metric.strokeCount]?.handleForces ?? [];
-            const { peakForce, peakForceIndex }: { peakForce: number; peakForceIndex: number } =
-                findPeakForce(forces);
+        return Array.from(uniqueByStrokeIndex.values()).map((record: ISessionRecord): ISessionStroke => {
+            const handleForce: StrokeHandleForces | undefined = handleForcesByStroke[record.strokeIndex];
+            const forces: Array<number> = handleForce?.handleForces ?? [];
 
             return {
-                strokeIndex: metric.strokeCount,
-                timeStamp: metric.timeStamp,
-                elapsedTime: metric.elapsedTime,
-                speed: metric.speed,
-                avgStrokePower: metric.avgStrokePower,
-                strokeRate: metric.strokeRate,
-                distPerStroke: metric.distPerStroke,
-                distance: metric.distance,
-                driveDuration: metric.driveDuration,
-                recoveryDuration: metric.recoveryDuration,
-                dragFactor: metric.dragFactor,
-                heartRate: metric.heartRate,
-                peakForce,
-                peakForcePositionNorm: forces.length > 1 ? (peakForceIndex / (forces.length - 1)) * 100 : 0,
-                driveLength: handleForcesMap[metric.strokeCount]?.driveLength ?? 0,
+                ...record,
+                ...computePeakForce(forces),
+                avgForce: computeMeanForce(forces),
+                driveLength: handleForce?.driveLength ?? 0,
                 handleForces: forces,
             };
         });
@@ -300,6 +256,7 @@ export class SessionAnalysisService {
         const avg: ISessionAverages = {
             speed: sumSpeed / count,
             strokePower: sumPower / count,
+            avgForce: computeAverageStrokeForce(strokes),
             strokeRate: sumStrokeRate / count,
             peakForcePositionNorm: sumPeakForcePositionNorm / count,
             distPerStroke: sumDistPerStroke / count,
@@ -337,6 +294,7 @@ export class SessionAnalysisService {
             avg: {
                 speed: 0,
                 strokePower: 0,
+                avgForce: undefined,
                 strokeRate: 0,
                 peakForcePositionNorm: 0,
                 distPerStroke: 0,

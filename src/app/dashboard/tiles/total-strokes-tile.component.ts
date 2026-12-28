@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, input, InputSignal } from "@angular/core";
+import { Component, input, InputSignal } from "@angular/core";
 
 import { ICalculatedMetrics } from "../../../common/common.interfaces";
 import { MetricComponent } from "../metric/metric.component";
@@ -6,14 +6,8 @@ import { MetricComponent } from "../metric/metric.component";
 @Component({
     selector: "app-total-strokes-tile",
     template: `
-        <app-metric
-            [title]="label()"
-            [icon]="icon()"
-            unit="stk"
-            [value]="rowingData().strokeCount"
-        ></app-metric>
+        <app-metric [title]="label()" [icon]="icon()" unit="stk" [value]="rowingData().strokeCount" />
     `,
-    changeDetection: ChangeDetectionStrategy.OnPush,
     imports: [MetricComponent],
 })
 export class TotalStrokesTileComponent {

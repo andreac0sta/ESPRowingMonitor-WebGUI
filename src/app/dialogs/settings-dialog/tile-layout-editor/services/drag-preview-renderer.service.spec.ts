@@ -1,7 +1,17 @@
 import { TestBed } from "@angular/core/testing";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { DragPreviewRenderer } from "./drag-preview-renderer.service";
+import { DragPreviewRenderer, StyleKeyframe } from "./drag-preview-renderer.service";
+
+interface IPreviewElements {
+    container: HTMLElement;
+    preview: HTMLElement;
+}
+
+interface IPreviewAnimationMock {
+    animateSpy: ReturnType<typeof vi.spyOn>;
+    triggerFinish: () => Promise<void>;
+}
 
 describe("DragPreviewRenderer", (): void => {
     let service: DragPreviewRenderer;
@@ -31,10 +41,7 @@ describe("DragPreviewRenderer", (): void => {
         return sourceEl;
     };
 
-    const createPreviewWithDimensions = (
-        width: number,
-        height: number,
-    ): { container: HTMLElement; preview: HTMLElement } => {
+    const createPreviewWithDimensions = (width: number, height: number): IPreviewElements => {
         const sourceEl = createSourceElement(width, height);
         const container = document.createElement("div");
         service.create(sourceEl, width / 2, height / 2, "4px", container);
@@ -49,10 +56,7 @@ describe("DragPreviewRenderer", (): void => {
     const mockPreviewAnimate = (
         preview: HTMLElement,
         mode: "auto-resolve" | "manual" = "auto-resolve",
-    ): {
-        animateSpy: ReturnType<typeof vi.spyOn>;
-        triggerFinish: () => Promise<void>;
-    } => {
+    ): IPreviewAnimationMock => {
         let resolveFinished!: (value: Animation) => void;
         const finished = new Promise<Animation>(
             (resolve: (value: Animation | PromiseLike<Animation>) => void): void => {
@@ -126,7 +130,7 @@ describe("DragPreviewRenderer", (): void => {
 
     describe("move method", (): void => {
         it("should update the preview position", (): void => {
-            const { preview }: { preview: HTMLElement } = createPreviewWithDimensions(100, 50);
+            const { preview }: IPreviewElements = createPreviewWithDimensions(100, 50);
 
             service.move(300, 200);
 
@@ -176,8 +180,8 @@ describe("DragPreviewRenderer", (): void => {
         });
 
         it("should call animate with M3 emphasized-decelerate easing and medium1 duration", async (): Promise<void> => {
-            const { preview }: { preview: HTMLElement } = createPreviewWithDimensions(100, 50);
-            const { animateSpy }: { animateSpy: ReturnType<typeof vi.spyOn> } = mockPreviewAnimate(preview);
+            const { preview }: IPreviewElements = createPreviewWithDimensions(100, 50);
+            const { animateSpy }: IPreviewAnimationMock = mockPreviewAnimate(preview);
 
             await service.animateToPosition(200, 100, undefined, undefined, undefined);
 
@@ -191,67 +195,67 @@ describe("DragPreviewRenderer", (): void => {
         });
 
         it("should animate position centered on target using target dimensions", async (): Promise<void> => {
-            const { preview }: { preview: HTMLElement } = createPreviewWithDimensions(100, 50);
-            const { animateSpy }: { animateSpy: ReturnType<typeof vi.spyOn> } = mockPreviewAnimate(preview);
+            const { preview }: IPreviewElements = createPreviewWithDimensions(100, 50);
+            const { animateSpy }: IPreviewAnimationMock = mockPreviewAnimate(preview);
 
             await service.animateToPosition(200, 100, 120, 60, undefined);
 
-            const [keyframes]: [Array<Keyframe>] = animateSpy.mock.calls[0] as [Array<Keyframe>];
+            const [keyframes]: [Array<StyleKeyframe>] = animateSpy.mock.calls[0] as [Array<StyleKeyframe>];
             expect(keyframes[1].left).toBe("140px"); // 200 - 120/2
             expect(keyframes[1].top).toBe("70px"); // 100 - 60/2
         });
 
         it("should animate position centered on target using current size when no target dimensions given", async (): Promise<void> => {
-            const { preview }: { preview: HTMLElement } = createPreviewWithDimensions(100, 50);
-            const { animateSpy }: { animateSpy: ReturnType<typeof vi.spyOn> } = mockPreviewAnimate(preview);
+            const { preview }: IPreviewElements = createPreviewWithDimensions(100, 50);
+            const { animateSpy }: IPreviewAnimationMock = mockPreviewAnimate(preview);
 
             await service.animateToPosition(200, 100, undefined, undefined, undefined);
 
-            const [keyframes]: [Array<Keyframe>] = animateSpy.mock.calls[0] as [Array<Keyframe>];
+            const [keyframes]: [Array<StyleKeyframe>] = animateSpy.mock.calls[0] as [Array<StyleKeyframe>];
             expect(keyframes[1].left).toBe("150px"); // 200 - 100/2
             expect(keyframes[1].top).toBe("75px"); // 100 - 50/2
         });
 
         it("should include target width and height in end keyframe when target dimensions are provided", async (): Promise<void> => {
-            const { preview }: { preview: HTMLElement } = createPreviewWithDimensions(100, 50);
-            const { animateSpy }: { animateSpy: ReturnType<typeof vi.spyOn> } = mockPreviewAnimate(preview);
+            const { preview }: IPreviewElements = createPreviewWithDimensions(100, 50);
+            const { animateSpy }: IPreviewAnimationMock = mockPreviewAnimate(preview);
 
             await service.animateToPosition(200, 100, 120, 60, undefined);
 
-            const [keyframes]: [Array<Keyframe>] = animateSpy.mock.calls[0] as [Array<Keyframe>];
+            const [keyframes]: [Array<StyleKeyframe>] = animateSpy.mock.calls[0] as [Array<StyleKeyframe>];
             expect(keyframes[1].width).toBe("120px");
             expect(keyframes[1].height).toBe("60px");
         });
 
         it("should use current dimensions in end keyframe when target dimensions are undefined", async (): Promise<void> => {
-            const { preview }: { preview: HTMLElement } = createPreviewWithDimensions(100, 50);
-            const { animateSpy }: { animateSpy: ReturnType<typeof vi.spyOn> } = mockPreviewAnimate(preview);
+            const { preview }: IPreviewElements = createPreviewWithDimensions(100, 50);
+            const { animateSpy }: IPreviewAnimationMock = mockPreviewAnimate(preview);
 
             await service.animateToPosition(200, 100, undefined, undefined, undefined);
 
-            const [keyframes]: [Array<Keyframe>] = animateSpy.mock.calls[0] as [Array<Keyframe>];
+            const [keyframes]: [Array<StyleKeyframe>] = animateSpy.mock.calls[0] as [Array<StyleKeyframe>];
             expect(keyframes[1].width).toBe("100px");
             expect(keyframes[1].height).toBe("50px");
         });
 
         it("should animate transform from scale(1.05) to scale(1)", async (): Promise<void> => {
-            const { preview }: { preview: HTMLElement } = createPreviewWithDimensions(100, 50);
-            const { animateSpy }: { animateSpy: ReturnType<typeof vi.spyOn> } = mockPreviewAnimate(preview);
+            const { preview }: IPreviewElements = createPreviewWithDimensions(100, 50);
+            const { animateSpy }: IPreviewAnimationMock = mockPreviewAnimate(preview);
 
             await service.animateToPosition(200, 100, undefined, undefined, undefined);
 
-            const [keyframes]: [Array<Keyframe>] = animateSpy.mock.calls[0] as [Array<Keyframe>];
+            const [keyframes]: [Array<StyleKeyframe>] = animateSpy.mock.calls[0] as [Array<StyleKeyframe>];
             expect(keyframes[0].transform).toBe("scale(1.05)");
             expect(keyframes[1].transform).toBe("scale(1)");
         });
 
         it("should include grid style keyframes when targetStyle is grid", async (): Promise<void> => {
-            const { preview }: { preview: HTMLElement } = createPreviewWithDimensions(100, 50);
-            const { animateSpy }: { animateSpy: ReturnType<typeof vi.spyOn> } = mockPreviewAnimate(preview);
+            const { preview }: IPreviewElements = createPreviewWithDimensions(100, 50);
+            const { animateSpy }: IPreviewAnimationMock = mockPreviewAnimate(preview);
 
             await service.animateToPosition(200, 100, 120, 60, "grid");
 
-            const [keyframes]: [Array<Keyframe>] = animateSpy.mock.calls[0] as [Array<Keyframe>];
+            const [keyframes]: [Array<StyleKeyframe>] = animateSpy.mock.calls[0] as [Array<StyleKeyframe>];
             expect(keyframes[1].backgroundColor).toContain("--dnd-tile-bg");
             expect(keyframes[1].color).toContain("--dnd-tile-color");
             expect(keyframes[1].borderRadius).toBe("6px");
@@ -259,34 +263,31 @@ describe("DragPreviewRenderer", (): void => {
         });
 
         it("should include palette style keyframes when targetStyle is palette", async (): Promise<void> => {
-            const { preview }: { preview: HTMLElement } = createPreviewWithDimensions(100, 50);
-            const { animateSpy }: { animateSpy: ReturnType<typeof vi.spyOn> } = mockPreviewAnimate(preview);
+            const { preview }: IPreviewElements = createPreviewWithDimensions(100, 50);
+            const { animateSpy }: IPreviewAnimationMock = mockPreviewAnimate(preview);
 
             await service.animateToPosition(200, 100, 120, 60, "palette");
 
-            const [keyframes]: [Array<Keyframe>] = animateSpy.mock.calls[0] as [Array<Keyframe>];
+            const [keyframes]: [Array<StyleKeyframe>] = animateSpy.mock.calls[0] as [Array<StyleKeyframe>];
             expect(keyframes[1].backgroundColor).toContain("--dnd-palette-tile-bg");
             expect(keyframes[1].color).toContain("--dnd-palette-tile-color");
             expect(keyframes[1].borderRadius).toBe("16px");
         });
 
         it("should not include style morph keyframes when targetStyle is undefined", async (): Promise<void> => {
-            const { preview }: { preview: HTMLElement } = createPreviewWithDimensions(100, 50);
-            const { animateSpy }: { animateSpy: ReturnType<typeof vi.spyOn> } = mockPreviewAnimate(preview);
+            const { preview }: IPreviewElements = createPreviewWithDimensions(100, 50);
+            const { animateSpy }: IPreviewAnimationMock = mockPreviewAnimate(preview);
 
             await service.animateToPosition(200, 100, 120, 60, undefined);
 
-            const [keyframes]: [Array<Keyframe>] = animateSpy.mock.calls[0] as [Array<Keyframe>];
+            const [keyframes]: [Array<StyleKeyframe>] = animateSpy.mock.calls[0] as [Array<StyleKeyframe>];
             expect(keyframes[1].backgroundColor).toBeUndefined();
             expect(keyframes[1].color).toBeUndefined();
         });
 
         it("should resolve when animation finishes", async (): Promise<void> => {
-            const { preview }: { preview: HTMLElement } = createPreviewWithDimensions(100, 50);
-            const { triggerFinish }: { triggerFinish: () => Promise<void> } = mockPreviewAnimate(
-                preview,
-                "manual",
-            );
+            const { preview }: IPreviewElements = createPreviewWithDimensions(100, 50);
+            const { triggerFinish }: IPreviewAnimationMock = mockPreviewAnimate(preview, "manual");
 
             const promise = service.animateToPosition(200, 100, undefined, undefined, undefined);
 
@@ -296,7 +297,7 @@ describe("DragPreviewRenderer", (): void => {
         });
 
         it("should resolve without throwing when animation is cancelled", async (): Promise<void> => {
-            const { preview }: { preview: HTMLElement } = createPreviewWithDimensions(100, 50);
+            const { preview }: IPreviewElements = createPreviewWithDimensions(100, 50);
             let rejectFinished!: (reason?: unknown) => void;
             const finished = new Promise<Animation>(
                 (_unused: unknown, reject: (reason?: unknown) => void): void => {

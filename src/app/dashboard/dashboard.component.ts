@@ -1,14 +1,5 @@
 import { BreakpointObserver, BreakpointState } from "@angular/cdk/layout";
-import {
-    AfterViewInit,
-    ChangeDetectionStrategy,
-    Component,
-    computed,
-    effect,
-    OnDestroy,
-    Signal,
-    Type,
-} from "@angular/core";
+import { AfterViewInit, Component, computed, effect, inject, OnDestroy, Signal, Type } from "@angular/core";
 import { toSignal } from "@angular/core/rxjs-interop";
 import { map, scan } from "rxjs";
 
@@ -29,15 +20,17 @@ import { UtilsService } from "../../common/services/utils.service";
 
 import { Concept2DisplayComponent } from "./concept2-display/concept2-display.component";
 import {
+    LANDSCAPE_GRID_COLUMNS,
+    LANDSCAPE_GRID_ROWS,
+    PORTRAIT_GRID_COLUMNS,
+    PORTRAIT_GRID_ROWS,
+} from "./dashboard-layouts";
+import {
     DASHBOARD_TILE_DEFINITIONS,
     DashboardContext,
     DashboardContextKey,
     DashboardTileComponent,
     DashboardTileId,
-    LANDSCAPE_GRID_COLUMNS,
-    LANDSCAPE_GRID_ROWS,
-    PORTRAIT_GRID_COLUMNS,
-    PORTRAIT_GRID_ROWS,
     TileComponentInputs,
 } from "./dashboard-tile-definitions";
 import { DashboardTileDefinition, PlacedDashboardTile } from "./dashboard.interfaces";
@@ -61,6 +54,7 @@ const ALL_AVERAGEABLE_METRIC_KEYS: ReadonlyArray<AverageableMetricKey> = [
     "dragFactor",
     "peakForce",
     "peakForcePositionNorm",
+    "avgForce",
     "distPerStroke",
     "driveLength",
 ];
@@ -75,6 +69,7 @@ const ZERO_METRICS: ICalculatedMetrics = {
     handleForces: [],
     peakForce: 0,
     peakForcePositionNorm: 0,
+    avgForce: 0,
     strokeRate: 0,
     speed: 0,
     distPerStroke: 0,
@@ -95,11 +90,17 @@ interface ScreenOrientationWithLock extends ScreenOrientation {
 @Component({
     selector: "app-dashboard",
     templateUrl: "./dashboard.component.html",
-    styleUrls: ["./dashboard.component.scss"],
-    changeDetection: ChangeDetectionStrategy.OnPush,
+    styleUrl: "./dashboard.component.scss",
     imports: [SettingsBarComponent, Concept2DisplayComponent],
 })
 export class DashboardComponent implements AfterViewInit, OnDestroy {
+    private readonly metricsService: MetricsService = inject(MetricsService);
+    private readonly sessionManager: SessionManagerService = inject(SessionManagerService);
+    private readonly utils: UtilsService = inject(UtilsService);
+    private readonly configManager: ConfigManagerService = inject(ConfigManagerService);
+    private readonly breakpointObserver: BreakpointObserver = inject(BreakpointObserver);
+    private readonly ergConnectionService: ErgConnectionService = inject(ErgConnectionService);
+
     readonly elapseTime: Signal<number> = this.sessionManager.elapsedTime;
     readonly heartRateData: Signal<IHeartRate | undefined> = toSignal(this.metricsService.heartRateData$, {
         requireSync: true,
@@ -186,14 +187,7 @@ export class DashboardComponent implements AfterViewInit, OnDestroy {
     private readonly isPortrait: Signal<boolean>;
     private isOrientationLocked: boolean = false;
 
-    constructor(
-        private metricsService: MetricsService,
-        private sessionManager: SessionManagerService,
-        private utils: UtilsService,
-        private configManager: ConfigManagerService,
-        private breakpointObserver: BreakpointObserver,
-        private ergConnectionService: ErgConnectionService,
-    ) {
+    constructor() {
         this.displayConfig = toSignal(
             this.configManager.configChanged$.pipe(map((config: Config): IDisplayConfig => config.display)),
             {

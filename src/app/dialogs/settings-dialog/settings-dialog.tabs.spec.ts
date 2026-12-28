@@ -1,131 +1,90 @@
-import { signal } from "@angular/core";
-import { ComponentFixture, TestBed } from "@angular/core/testing";
-import { MAT_DIALOG_DATA, MatDialogRef } from "@angular/material/dialog";
-import { MatSnackBar, MatSnackBarRef, TextOnlySnackBar } from "@angular/material/snack-bar";
-import { SwUpdate } from "@angular/service-worker";
-import { BehaviorSubject, EMPTY, of } from "rxjs";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { TestbedHarnessEnvironment } from "@angular/cdk/testing/testbed";
+import { DebugElement } from "@angular/core";
+import { ComponentFixture } from "@angular/core/testing";
+import { MatButtonToggleGroup } from "@angular/material/button-toggle";
+import { MatTabGroupHarness, MatTabHarness } from "@angular/material/tabs/testing";
+import { By } from "@angular/platform-browser";
+import { beforeEach, describe, expect, it } from "vitest";
 
-import { SpinnerOverlay } from "../../../common/overlay/spinner-overlay.service";
-import { ConfigManagerService } from "../../../common/services/config-manager.service";
-import { ErgConnectionService } from "../../../common/services/ergometer/erg-connection.service";
-import { ErgSettingsService } from "../../../common/services/ergometer/erg-settings.service";
-import { UtilsService } from "../../../common/services/utils.service";
-import {
-    DEFAULT_LANDSCAPE_LAYOUT,
-    DEFAULT_PORTRAIT_LAYOUT,
-} from "../../dashboard/dashboard-tile-definitions";
-
+import { GeneralSettingsComponent } from "./general-settings/general-settings.component";
+import { RowingSettingsComponent } from "./rower-settings/rowing-settings.component";
 import { SettingsDialogComponent } from "./settings-dialog.component";
 import {
-    createMockConfigManagerService,
-    createMockDialogData,
-    createMockDisplayForm,
-    createMockGeneralForm,
-    createMockRowingForm,
-    setupMockChildComponents,
+    createSettingsDialogTestBed,
+    ISettingsDialogTestBedResult,
+    markFieldDirty,
+    setDialogFormsState,
 } from "./settings-dialog.test.helpers";
 
 describe("SettingsDialogComponent tabs", (): void => {
     let component: SettingsDialogComponent;
     let fixture: ComponentFixture<SettingsDialogComponent>;
-    let mockMatDialogRef: Pick<
-        MatDialogRef<SettingsDialogComponent>,
-        "close" | "updateSize" | "backdropClick" | "keydownEvents" | "disableClose"
-    >;
-    let mockConfigManagerService: Pick<ConfigManagerService, "getConfig" | "getGroup" | "setGroup">;
-    let mockErgSettingsService: Pick<ErgSettingsService, "restartDevice">;
-    let mockErgConnectionService: Pick<ErgConnectionService, "reconnect" | "connectionStatus$">;
-    let mockSnackBar: Pick<MatSnackBar, "open" | "openFromComponent">;
-    let mockSpinnerOverlay: Pick<SpinnerOverlay, "open">;
-    let mockUtilsService: Pick<UtilsService, "breakpointHelper">;
-    let mockSwUpdate: Pick<SwUpdate, "checkForUpdate" | "isEnabled">;
-    let breakpointSubject: BehaviorSubject<{ maxW599: boolean }>;
+    let mockConfigManagerService: ISettingsDialogTestBedResult["mockConfigManagerService"];
+    let mockSnackBar: ISettingsDialogTestBedResult["mockSnackBar"];
 
     beforeEach(async (): Promise<void> => {
-        vi.spyOn(navigator, "bluetooth", "get").mockReturnValue({
-            getDevices: (): Promise<Array<BluetoothDevice>> => Promise.resolve([]),
-        } as unknown as Bluetooth);
-
-        const mockDialogData = createMockDialogData();
-
-        mockMatDialogRef = {
-            close: vi.fn(),
-            updateSize: vi.fn(),
-            backdropClick: vi.fn(),
-            keydownEvents: vi.fn(),
-            disableClose: false,
-        };
-        vi.mocked(mockMatDialogRef.backdropClick).mockReturnValue(EMPTY);
-        vi.mocked(mockMatDialogRef.keydownEvents).mockReturnValue(EMPTY);
-
-        mockConfigManagerService = createMockConfigManagerService();
-
-        mockErgSettingsService = {
-            restartDevice: vi.fn(),
-        };
-        vi.mocked(mockErgSettingsService.restartDevice).mockResolvedValue();
-
-        mockErgConnectionService = {
-            reconnect: vi.fn(),
-            connectionStatus$: vi.fn(),
-        };
-        vi.mocked(mockErgConnectionService.reconnect).mockResolvedValue();
-        vi.mocked(mockErgConnectionService.connectionStatus$).mockReturnValue(
-            of(mockDialogData.ergConnectionStatus),
-        );
-
-        mockSnackBar = {
-            open: vi.fn(),
-            openFromComponent: vi.fn(),
-        };
-        vi.mocked(mockSnackBar.openFromComponent).mockReturnValue({
-            onAction: vi.fn().mockReturnValue(of(true)),
-        } as unknown as MatSnackBarRef<TextOnlySnackBar>);
-
-        mockSpinnerOverlay = {
-            open: vi.fn(),
-        };
-
-        breakpointSubject = new BehaviorSubject<{ maxW599: boolean }>({ maxW599: false });
-
-        mockUtilsService = {
-            breakpointHelper: vi.fn(),
-        };
-        vi.mocked(mockUtilsService.breakpointHelper).mockReturnValue(breakpointSubject.asObservable());
-
-        mockSwUpdate = {
-            checkForUpdate: vi.fn(),
-            isEnabled: false,
-        };
-
-        await TestBed.configureTestingModule({
-            imports: [SettingsDialogComponent],
-            providers: [
-                { provide: MatDialogRef, useValue: mockMatDialogRef },
-                { provide: MAT_DIALOG_DATA, useValue: mockDialogData },
-                { provide: ConfigManagerService, useValue: mockConfigManagerService },
-                { provide: ErgSettingsService, useValue: mockErgSettingsService },
-                { provide: MatSnackBar, useValue: mockSnackBar },
-                { provide: SpinnerOverlay, useValue: mockSpinnerOverlay },
-                { provide: UtilsService, useValue: mockUtilsService },
-                { provide: SwUpdate, useValue: mockSwUpdate },
-                { provide: ErgConnectionService, useValue: mockErgConnectionService },
-            ],
-        }).compileComponents();
-
-        fixture = TestBed.createComponent(SettingsDialogComponent);
-        component = fixture.componentInstance;
+        // eslint-disable-next-line @typescript-eslint/typedef -- There is a bug in ESLint wanting type annotation on this but that results in invalid TS syntax
+        ({ fixture, component, mockConfigManagerService, mockSnackBar } =
+            await createSettingsDialogTestBed());
     });
 
-    it("should render tabs and child components", (): void => {
-        const tabGroup = fixture.debugElement.nativeElement.querySelector("mat-tab-group");
+    it("should render tabs and child components", async (): Promise<void> => {
+        fixture.detectChanges();
 
-        expect(tabGroup).toBeTruthy();
-        expect(tabGroup.getAttribute("ng-reflect-selected-index")).toBeDefined();
-        expect(component.generalSettings).toBeDefined();
-        expect(component.displaySettings).toBeDefined();
-        expect(component.rowingSettings).toBeDefined();
+        const loader = TestbedHarnessEnvironment.loader(fixture);
+        const tabs = await (await loader.getHarness(MatTabGroupHarness)).getTabs();
+        const labels = await Promise.all(tabs.map((tab: MatTabHarness): Promise<string> => tab.getLabel()));
+
+        expect(labels).toEqual(["General", "Display", "Rowing"]);
+        expect(fixture.debugElement.query(By.directive(GeneralSettingsComponent))).not.toBeNull();
+
+        await tabs[2].select();
+
+        expect(fixture.debugElement.query(By.directive(RowingSettingsComponent))).not.toBeNull();
+    });
+
+    it("should hide the single selection indicator on the General and Display toggle groups", async (): Promise<void> => {
+        fixture.detectChanges();
+        const tabs = await (
+            await TestbedHarnessEnvironment.loader(fixture).getHarness(MatTabGroupHarness)
+        ).getTabs();
+        const getToggleGroups = (): Array<MatButtonToggleGroup> =>
+            fixture.debugElement
+                .queryAll(By.directive(MatButtonToggleGroup))
+                .map((element: DebugElement): MatButtonToggleGroup =>
+                    element.injector.get(MatButtonToggleGroup),
+                );
+
+        for (const tab of tabs.slice(0, 2)) {
+            await tab.select();
+            const toggleGroups = getToggleGroups();
+
+            expect(toggleGroups.length).toBeGreaterThan(0);
+            expect(
+                toggleGroups.every(
+                    (group: MatButtonToggleGroup): boolean => group.hideSingleSelectionIndicator,
+                ),
+            ).toBe(true);
+        }
+    });
+
+    describe("Rowing tab availability", (): void => {
+        const getRowingTab = async (): Promise<MatTabHarness> =>
+            TestbedHarnessEnvironment.loader(fixture).getHarness(MatTabHarness.with({ label: "Rowing" }));
+
+        it("should disable the Rowing tab when the device does not report runtime settings", async (): Promise<void> => {
+            component.data.rowerSettings.generalSettings.isRuntimeSettingsEnabled = undefined;
+            fixture.detectChanges();
+
+            expect(await (await getRowingTab()).isDisabled()).toBe(true);
+        });
+
+        it("should enable the Rowing tab when the device reports runtime settings", async (): Promise<void> => {
+            component.data.rowerSettings.generalSettings.isRuntimeSettingsEnabled = false;
+            fixture.detectChanges();
+
+            expect(await (await getRowingTab()).isDisabled()).toBe(false);
+        });
     });
 
     it("should update currentTabIndex when onTabChange is called", (): void => {
@@ -142,24 +101,20 @@ describe("SettingsDialogComponent tabs", (): void => {
     });
 
     it("should handle switching with dirty forms correctly", (): void => {
-        setupMockChildComponents(component, true, false);
+        setDialogFormsState(component, true, false);
 
         component.currentTabIndex.set(0);
         component.onTabChange(2);
         expect(component.currentTabIndex()).toBe(2);
 
-        const generalForm = component.generalSettings().getForm();
-        const rowingForm = component.rowingSettings().getForm();
-        expect(generalForm.dirty).toBe(true);
-        expect(rowingForm.dirty).toBe(false);
+        expect(component.settingsForm.general().dirty()).toBe(true);
+        expect(component.settingsForm.rowing().dirty()).toBe(false);
     });
 
     it("should update save button state when switching", (): void => {
-        setupMockChildComponents(component, true, true, false, true);
-
-        component.onGeneralFormValidityChange(true);
-        component.onDisplayFormValidityChange(true);
-        component.onRowingFormValidityChange(false);
+        setDialogFormsState(component, true, true, false, true);
+        const flywheelInertia = component.settingsForm.rowing.machineSettings.flywheelInertia;
+        flywheelInertia().value.set(200);
 
         component.currentTabIndex.set(0);
         expect(component.isSaveButtonEnabled()).toBe(true);
@@ -167,52 +122,26 @@ describe("SettingsDialogComponent tabs", (): void => {
         component.onTabChange(1);
         expect(component.isSaveButtonEnabled()).toBe(true);
 
-        component.onDisplayFormValidityChange(false);
+        component.settingsForm.display().reset();
+
         expect(component.isSaveButtonEnabled()).toBe(false);
 
         component.onTabChange(2);
         expect(component.isSaveButtonEnabled()).toBe(false);
 
-        component.onRowingFormValidityChange(true);
+        flywheelInertia().value.set(0.06);
         expect(component.isSaveButtonEnabled()).toBe(true);
     });
 
     it("should enable save button when display form is dirty", (): void => {
-        setupMockChildComponents(component, false, false, false, true);
-
-        component.onGeneralFormValidityChange(false);
-        component.onDisplayFormValidityChange(true);
-        component.onRowingFormValidityChange(false);
+        setDialogFormsState(component, false, false, false, true);
 
         component.currentTabIndex.set(1);
         expect(component.isSaveButtonEnabled()).toBe(true);
     });
 
     it("should save display settings when form is dirty", async (): Promise<void> => {
-        const mockDisplayForm = createMockDisplayForm(true, false);
-
-        vi.spyOn(component, "generalSettings").mockReturnValue({
-            getForm: vi.fn().mockReturnValue(createMockGeneralForm(false)),
-        } as unknown as ReturnType<typeof component.generalSettings>);
-        vi.spyOn(component, "displaySettings").mockReturnValue({
-            getForm: vi.fn().mockReturnValue(mockDisplayForm),
-            isLayoutDirty: signal(false),
-            getLayoutConfig: vi.fn().mockReturnValue({
-                landscape: DEFAULT_LANDSCAPE_LAYOUT,
-                portrait: DEFAULT_PORTRAIT_LAYOUT,
-                orientationLock: "auto",
-            }),
-            getAveragingConfig: vi.fn().mockReturnValue({ mode: "off", windowSize: 3 }),
-        } as unknown as ReturnType<typeof component.displaySettings>);
-        vi.spyOn(component, "rowingSettings").mockReturnValue({
-            getForm: vi.fn().mockReturnValue(createMockRowingForm(false)),
-            saveAsCustomProfile: vi.fn(),
-            isProfileLoaded: false,
-        } as unknown as ReturnType<typeof component.rowingSettings>);
-
-        component.onGeneralFormValidityChange(false);
-        component.onDisplayFormValidityChange(true);
-        component.onRowingFormValidityChange(false);
+        markFieldDirty(component.settingsForm.display.forceCurve.showPeakForceInTitle, false);
 
         component.currentTabIndex.set(1);
 
@@ -229,7 +158,7 @@ describe("SettingsDialogComponent tabs", (): void => {
     });
 
     it("should not prompt for confirmation when switching tabs with clean forms", (): void => {
-        setupMockChildComponents(component, false, false);
+        setDialogFormsState(component, false, false);
 
         component.currentTabIndex.set(0);
         component.onTabChange(2);
@@ -239,9 +168,9 @@ describe("SettingsDialogComponent tabs", (): void => {
     });
 
     it("should maintain form validity state across tab switches", (): void => {
-        setupMockChildComponents(component, true, true);
-        component.onGeneralFormValidityChange(true);
-        component.onRowingFormValidityChange(false);
+        setDialogFormsState(component, true, true);
+        const flywheelInertia = component.settingsForm.rowing.machineSettings.flywheelInertia;
+        flywheelInertia().value.set(200);
 
         component.currentTabIndex.set(0);
         expect(component.isSaveButtonEnabled()).toBe(true);
@@ -249,12 +178,12 @@ describe("SettingsDialogComponent tabs", (): void => {
         component.onTabChange(2);
         expect(component.isSaveButtonEnabled()).toBe(false);
 
-        component.onRowingFormValidityChange(true);
+        flywheelInertia().value.set(0.06);
         expect(component.isSaveButtonEnabled()).toBe(true);
     });
 
     it("should handle rapid tab switching correctly", (): void => {
-        setupMockChildComponents(component, false, false);
+        setDialogFormsState(component, false, false);
 
         component.onTabChange(1);
         component.onTabChange(2);
@@ -265,28 +194,21 @@ describe("SettingsDialogComponent tabs", (): void => {
     });
 
     it("should enable save on rowing tab when profile is loaded even with clean forms", (): void => {
-        setupMockChildComponents(component, false, false, true, false);
-        component.onGeneralFormValidityChange(true);
-        component.onRowingFormValidityChange(true);
+        setDialogFormsState(component, false, false, true, false);
 
         component.currentTabIndex.set(2);
         expect(component.isSaveButtonEnabled()).toBe(true);
     });
 
     it("should disable save on general tab when profile is loaded but forms are clean", (): void => {
-        setupMockChildComponents(component, false, false, true, false);
-        component.onGeneralFormValidityChange(true);
-        component.onRowingFormValidityChange(true);
+        setDialogFormsState(component, false, false, true, false);
 
         component.currentTabIndex.set(0);
         expect(component.isSaveButtonEnabled()).toBe(false);
     });
 
     it("should handle all three forms becoming dirty simultaneously", (): void => {
-        setupMockChildComponents(component, true, true, false, true);
-        component.onGeneralFormValidityChange(true);
-        component.onDisplayFormValidityChange(true);
-        component.onRowingFormValidityChange(true);
+        setDialogFormsState(component, true, true, false, true);
 
         component.currentTabIndex.set(0);
         expect(component.isSaveButtonEnabled()).toBe(true);

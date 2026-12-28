@@ -1,4 +1,3 @@
-import { provideZonelessChangeDetection } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -33,7 +32,6 @@ describe("RowingProfileService", (): void => {
             impulseDataArrayLength: 7,
             minimumPoweredTorque: 0,
             minimumDragTorque: 0.14,
-            minimumRecoverySlopeMargin: 0.00002,
             minimumRecoverySlope: 0.01,
             minimumRecoveryTime: 800,
             minimumDriveTime: 400,
@@ -49,7 +47,7 @@ describe("RowingProfileService", (): void => {
 
     beforeEach((): void => {
         TestBed.configureTestingModule({
-            providers: [RowingProfileService, provideZonelessChangeDetection()],
+            providers: [RowingProfileService],
         });
 
         rowingProfileService = TestBed.inject(RowingProfileService);
@@ -143,6 +141,24 @@ describe("RowingProfileService", (): void => {
 
             const result = rowingProfileService.getCustomProfile();
 
+            expect(result).toEqual(mockProfileSettings);
+        });
+
+        it("should drop keys a profile stored by an earlier version carries", (): void => {
+            localStorage.setItem(
+                "rowingSettingsCustomProfile",
+                JSON.stringify({
+                    ...mockProfileSettings,
+                    strokeDetectionSettings: {
+                        ...mockProfileSettings.strokeDetectionSettings,
+                        minimumRecoverySlopeMargin: 0.05,
+                    },
+                }),
+            );
+
+            const result = rowingProfileService.getCustomProfile();
+
+            expect(result?.strokeDetectionSettings).not.toHaveProperty("minimumRecoverySlopeMargin");
             expect(result).toEqual(mockProfileSettings);
         });
 

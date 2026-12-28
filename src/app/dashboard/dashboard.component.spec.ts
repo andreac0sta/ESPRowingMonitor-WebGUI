@@ -24,15 +24,17 @@ import { UtilsService } from "../../common/services/utils.service";
 
 import { Concept2DisplayComponent } from "./concept2-display/concept2-display.component";
 import {
-    DASHBOARD_TILE_DEFINITIONS,
-    DashboardTileDefinition,
-    DashboardTileId,
     DEFAULT_LANDSCAPE_LAYOUT,
     DEFAULT_PORTRAIT_LAYOUT,
     LANDSCAPE_GRID_COLUMNS,
     LANDSCAPE_GRID_ROWS,
     PORTRAIT_GRID_COLUMNS,
     PORTRAIT_GRID_ROWS,
+} from "./dashboard-layouts";
+import {
+    DASHBOARD_TILE_DEFINITIONS,
+    DashboardTileDefinition,
+    DashboardTileId,
 } from "./dashboard-tile-definitions";
 import { DashboardComponent } from "./dashboard.component";
 import { PlacedDashboardTile } from "./dashboard.interfaces";
@@ -365,6 +367,7 @@ describe("DashboardComponent", (): void => {
                 driveDuration: 0.8,
                 recoveryDuration: 1.2,
                 peakForce: 200,
+                avgForce: 120,
                 distPerStroke: 8,
                 driveLength: 1.0,
             });
@@ -378,6 +381,7 @@ describe("DashboardComponent", (): void => {
                 driveDuration: 1.0,
                 recoveryDuration: 1.4,
                 peakForce: 300,
+                avgForce: 180,
                 distPerStroke: 10,
                 driveLength: 1.4,
             });
@@ -394,6 +398,7 @@ describe("DashboardComponent", (): void => {
             expect(result.driveDuration).toBeCloseTo(0.9);
             expect(result.recoveryDuration).toBeCloseTo(1.3);
             expect(result.peakForce).toBe(250);
+            expect(result.avgForce).toBe(150);
             expect(result.distPerStroke).toBe(9);
             expect(result.driveLength).toBeCloseTo(1.2);
             expect(result.distance).toBe(20);

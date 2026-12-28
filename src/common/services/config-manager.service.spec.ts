@@ -1,11 +1,7 @@
-import { provideZonelessChangeDetection } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-    DEFAULT_LANDSCAPE_LAYOUT,
-    DEFAULT_PORTRAIT_LAYOUT,
-} from "../../app/dashboard/dashboard-tile-definitions";
+import { DEFAULT_LANDSCAPE_LAYOUT, DEFAULT_PORTRAIT_LAYOUT } from "../../app/dashboard/dashboard-layouts";
 import { Config, HeartRateMonitorMode } from "../common.interfaces";
 import { deepMerge, DeepPartial } from "../utils/utility.functions";
 
@@ -39,7 +35,7 @@ describe("ConfigManagerService", (): void => {
 
     beforeEach((): void => {
         TestBed.configureTestingModule({
-            providers: [ConfigManagerService, provideZonelessChangeDetection()],
+            providers: [ConfigManagerService],
         });
     });
 
@@ -384,6 +380,24 @@ describe("ConfigManagerService", (): void => {
             expect(cfg.general.session.autoLapValue).toBe(1000);
         });
 
+        it("should fall back to autoStart when the stored autoSession is null", (): void => {
+            withSecureContextAndBluetooth();
+
+            localStorage.setItem(
+                ConfigManagerService.CONFIG_STORAGE_KEY,
+                JSON.stringify({
+                    general: {
+                        ergoMonitorBleId: "erg-123",
+                        autoSession: null,
+                    },
+                }),
+            );
+
+            configManagerService = TestBed.inject(ConfigManagerService);
+
+            expect(configManagerService.getConfig().general.session.autoSession).toBe("autoStart");
+        });
+
         it("should not trigger a migration save when general config is already in nested format", (): void => {
             withSecureContextAndBluetooth();
 
@@ -487,19 +501,26 @@ describe("ConfigManagerService", (): void => {
 
             configManagerService = TestBed.inject(ConfigManagerService);
 
-            expect(configManagerService.getConfig().display.general.unitSystem).toBe("metric");
+            expect(configManagerService.getConfig().display.general).toEqual({
+                unitSystem: "metric",
+                clockFormat: "auto",
+            });
         });
 
         it("should preserve stored unitSystem value via deep merge", (): void => {
             withSecureContextAndBluetooth();
-            const storedConfig = createMockConfig({ display: { general: { unitSystem: "imperial" } } });
             vi.spyOn(Storage.prototype, "getItem").mockImplementation((key: string): string | null => {
-                return key === ConfigManagerService.CONFIG_STORAGE_KEY ? JSON.stringify(storedConfig) : null;
+                return key === ConfigManagerService.CONFIG_STORAGE_KEY
+                    ? JSON.stringify({ display: { general: { unitSystem: "imperial" } } })
+                    : null;
             });
 
             configManagerService = TestBed.inject(ConfigManagerService);
 
-            expect(configManagerService.getConfig().display.general.unitSystem).toBe("imperial");
+            const generalConfig = configManagerService.getConfig().display.general;
+
+            expect(generalConfig.unitSystem).toBe("imperial");
+            expect(generalConfig.clockFormat).toBe("auto");
         });
 
         it("should return stored boolean false value", (): void => {
@@ -652,7 +673,9 @@ describe("ConfigManagerService", (): void => {
 
             configManagerService = TestBed.inject(ConfigManagerService);
 
-            configManagerService.setGroup("display", { general: { unitSystem: "imperial" } });
+            configManagerService.setGroup("display", {
+                general: { unitSystem: "imperial", clockFormat: "auto" },
+            });
 
             expect(setItemSpy).toHaveBeenCalledWith(
                 ConfigManagerService.CONFIG_STORAGE_KEY,

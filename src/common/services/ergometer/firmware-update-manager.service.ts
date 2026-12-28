@@ -1,35 +1,31 @@
 import { HttpClient, HttpEvent } from "@angular/common/http";
-import { Injectable, signal, Signal, WritableSignal } from "@angular/core";
+import { inject, Service, signal, Signal, WritableSignal } from "@angular/core";
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
 import { MatBottomSheet } from "@angular/material/bottom-sheet";
 import { MatDialog } from "@angular/material/dialog";
 import { firstValueFrom, Observable } from "rxjs";
 
-import { FirmwareProfileSelectionComponent } from "../../../app/dialogs/firmware-profile-dialog/firmware-profile-selection.component";
-import { OtaDialogComponent } from "../../../app/dialogs/ota-settings-dialog/ota-dialog.component";
 import { IDeviceInformation } from "../../ble.interfaces";
 import { FirmwareAsset } from "../../common.interfaces";
 import { versionInfo } from "../../data/version";
 
 import { ErgGenericDataService } from "./erg-generic-data.service";
 
-@Injectable({
-    providedIn: "root",
-})
+@Service()
 export class FirmwareUpdateManagerService {
+    private readonly http: HttpClient = inject(HttpClient);
+    private readonly dialog: MatDialog = inject(MatDialog);
+    private readonly bottomSheet: MatBottomSheet = inject(MatBottomSheet);
+    private readonly ergGenericDataService: ErgGenericDataService = inject(ErgGenericDataService);
+
     static readonly FIRMWARE_RELEASE_URL: string =
         "https://github.com/Abasz/ESPRowingMonitor/releases/latest";
 
     readonly isUpdateAvailable: Signal<undefined | boolean>;
 
-    private _isUpdateAvailable: WritableSignal<undefined | boolean> = signal(undefined);
+    private readonly _isUpdateAvailable: WritableSignal<undefined | boolean> = signal(undefined);
 
-    constructor(
-        private http: HttpClient,
-        private dialog: MatDialog,
-        private bottomSheet: MatBottomSheet,
-        private ergGenericDataService: ErgGenericDataService,
-    ) {
+    constructor() {
         this.isUpdateAvailable = this._isUpdateAvailable.asReadonly();
 
         this.ergGenericDataService.deviceInfo$
@@ -95,7 +91,7 @@ export class FirmwareUpdateManagerService {
      * Gets available firmware profiles for the current device hardware revision from static version data
      */
     getAvailableFirmwareProfiles(hardwareRevision: string): Array<FirmwareAsset> {
-        let profiles = versionInfo.latestFirmwareRelease.assets;
+        const profiles = versionInfo.latestFirmwareRelease.assets;
 
         return profiles.filter(
             (profile: FirmwareAsset): boolean => profile.hardwareRevision === hardwareRevision,
@@ -109,13 +105,16 @@ export class FirmwareUpdateManagerService {
         const downloadUrl = `./assets/firmware/${fileName}`;
 
         return this.http.get(downloadUrl, {
-            reportProgress: true,
+            reportDownloadProgress: true,
             observe: "events",
             responseType: "arraybuffer",
         });
     }
 
     async openFirmwareSelector(hardwareRevision: string): Promise<void> {
+        const FirmwareProfileSelectionComponent = (
+            await import("../../../app/dialogs/firmware-profile-dialog/firmware-profile-selection.component")
+        ).FirmwareProfileSelectionComponent;
         const bottomSheetRef = this.bottomSheet.open(FirmwareProfileSelectionComponent, {
             data: this.getAvailableFirmwareProfiles(hardwareRevision),
             autoFocus: false,
@@ -123,6 +122,9 @@ export class FirmwareUpdateManagerService {
 
         const result = await firstValueFrom(bottomSheetRef.afterDismissed());
         if (result?.firmwareFile && result?.profile) {
+            const OtaDialogComponent = (
+                await import("../../../app/dialogs/ota-settings-dialog/ota-dialog.component")
+            ).OtaDialogComponent;
             this.dialog.open(OtaDialogComponent, {
                 autoFocus: false,
                 disableClose: true,

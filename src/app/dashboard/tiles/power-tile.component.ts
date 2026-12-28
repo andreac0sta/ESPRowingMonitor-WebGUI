@@ -1,5 +1,5 @@
 import { DecimalPipe } from "@angular/common";
-import { ChangeDetectionStrategy, Component, input, InputSignal } from "@angular/core";
+import { Component, input, InputSignal } from "@angular/core";
 
 import { ICalculatedMetrics } from "../../../common/common.interfaces";
 import { MetricComponent } from "../metric/metric.component";
@@ -12,9 +12,8 @@ import { MetricComponent } from "../metric/metric.component";
             [icon]="icon()"
             [value]="(rowingData().avgStrokePower | number: '0.0-0') ?? '--'"
             unit="watt"
-        ></app-metric>
+        />
     `,
-    changeDetection: ChangeDetectionStrategy.OnPush,
     imports: [MetricComponent, DecimalPipe],
 })
 export class PowerTileComponent {

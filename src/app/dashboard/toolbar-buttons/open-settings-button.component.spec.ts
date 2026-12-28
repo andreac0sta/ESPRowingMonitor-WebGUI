@@ -78,7 +78,6 @@ describe("OpenSettingsButtonComponent", (): void => {
                 impulseDataArrayLength: 1,
                 minimumPoweredTorque: 0,
                 minimumDragTorque: 0,
-                minimumRecoverySlopeMargin: 0,
                 minimumRecoverySlope: 0,
                 minimumRecoveryTime: 0,
                 minimumDriveTime: 0,
@@ -204,9 +203,9 @@ describe("OpenSettingsButtonComponent", (): void => {
                 await fixture.whenStable();
             });
 
-            it("should render button element", (): void => {
-                const button = fixture.nativeElement.querySelector("button[mat-icon-button]");
-                expect(button).toBeTruthy();
+            it("should render an icon button", async (): Promise<void> => {
+                const button = await loader.getHarness(MatButtonHarness);
+                expect(await button.getVariant()).toBe("icon");
             });
 
             it("should render mat-icon element", (): void => {
@@ -225,11 +224,6 @@ describe("OpenSettingsButtonComponent", (): void => {
 
                 const tooltipText = await tooltipHarness.getTooltipText();
                 expect(tooltipText).toBe("Settings");
-            });
-
-            it("should have correct tooltip delay", (): void => {
-                const button = fixture.nativeElement.querySelector("button[matTooltipShowDelay]");
-                expect(button.getAttribute("mattooltipshowdelay")).toBe("1000");
             });
         });
 

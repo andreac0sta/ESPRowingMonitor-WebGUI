@@ -7,17 +7,14 @@
     >
         <mat-tab label="General">
             <app-general-settings
-                [rowerSettings]="data.rowerSettings"
+                [fields]="settingsForm.general"
                 [deviceInfo]="data.deviceInfo"
                 [isConnected]="data.ergConnectionStatus.status === 'connected'"
-                (isFormValidChange)="onGeneralFormValidityChange($event)"
-            >
-            </app-general-settings>
+            />
         </mat-tab>
 
         <mat-tab label="Display">
-            <app-display-settings (isFormValidChange)="onDisplayFormValidityChange($event)">
-            </app-display-settings>
+            <app-display-settings [fields]="settingsForm.display" />
         </mat-tab>
 
         <mat-tab
@@ -25,12 +22,11 @@
             [disabled]="data.rowerSettings.generalSettings.isRuntimeSettingsEnabled === undefined"
         >
             <app-rowing-settings
+                [fields]="settingsForm.rowing"
+                (profileApplied)="isRowingProfileLoaded.set(true)"
                 [rowerSettings]="data.rowerSettings"
-                [isConnected]="data.ergConnectionStatus.status === 'connected'"
                 [isSmallScreen]="(breakPoints$ | async) ?? false"
-                (isFormValidChange)="onRowingFormValidityChange($event)"
-            >
-            </app-rowing-settings>
+            />
         </mat-tab>
     </mat-tab-group>
 </div>
@@ -39,10 +35,12 @@
         currentTabIndex() === SettingsTab.Rowing &&
         data.rowerSettings.generalSettings.isRuntimeSettingsEnabled
     ) {
-        <button (click)="exportProfile()" mat-raised-button class="export-profile-button">
+        <button type="button" (click)="exportProfile()" matButton="elevated" class="export-profile-button">
             Export Profile
         </button>
     }
-    <button (click)="saveSettings()" mat-raised-button [disabled]="!isSaveButtonEnabled()">Save</button>
-    <button (click)="handleDialogClose()" mat-raised-button>Cancel</button>
+    <button type="button" (click)="saveSettings()" matButton="elevated" [disabled]="!isSaveButtonEnabled()">
+        Save
+    </button>
+    <button type="button" (click)="handleDialogClose()" matButton="elevated">Cancel</button>
 </div>

@@ -1,53 +1,84 @@
 <div class="tab-content">
-    <form [formGroup]="settingsForm" novalidate class="flex-col">
+    <form [formRoot]="fields()" class="flex-col">
         <h4>General</h4>
         <div class="general-container">
-            <label>Units:</label>
-            <mat-button-toggle-group formControlName="unitSystem" hideSingleSelectionIndicator>
+            <span class="setting-label" id="units-label">Units:</span>
+            <mat-button-toggle-group [formField]="fields().general.unitSystem" aria-labelledby="units-label">
                 <mat-button-toggle value="metric">Metric</mat-button-toggle>
                 <mat-button-toggle value="imperial">Imperial</mat-button-toggle>
             </mat-button-toggle-group>
-            <label>Orientation:</label>
+            <span class="setting-label" id="clock-format-label">Clock format:</span>
             <mat-button-toggle-group
-                [value]="orientationLock()"
+                [formField]="fields().general.clockFormat"
+                aria-labelledby="clock-format-label"
+            >
+                <mat-button-toggle value="auto" matTooltip="Follows browser language" matTooltipShowDelay="0"
+                    >Auto</mat-button-toggle
+                >
+                <mat-button-toggle value="24h">24-hour</mat-button-toggle>
+                <mat-button-toggle value="12h">12-hour</mat-button-toggle>
+            </mat-button-toggle-group>
+            <span class="setting-label" id="orientation-label">Orientation:</span>
+            <mat-button-toggle-group
+                [formField]="fields().layout.orientationLock"
+                aria-labelledby="orientation-label"
                 (change)="onOrientationLockChange($event.value)"
-                hideSingleSelectionIndicator
             >
                 <mat-button-toggle value="auto">Auto</mat-button-toggle>
                 <mat-button-toggle value="landscape">Landscape</mat-button-toggle>
                 <mat-button-toggle value="portrait">Portrait</mat-button-toggle>
             </mat-button-toggle-group>
         </div>
-        <mat-divider></mat-divider>
+        <mat-divider />
         <h4>Metrics Averaging</h4>
         <div class="general-container">
-            <label>Mode:</label>
-            <mat-button-toggle-group formControlName="averagingMode" hideSingleSelectionIndicator>
+            <span class="setting-label" id="averaging-mode-label">Mode:</span>
+            <mat-button-toggle-group
+                [formField]="fields().averaging.mode"
+                aria-labelledby="averaging-mode-label"
+            >
                 <mat-button-toggle value="off">Off</mat-button-toggle>
-                <mat-button-toggle value="performance" matTooltip="Speed, Power, Stroke Rate"
+                <mat-button-toggle
+                    value="performance"
+                    matTooltip="Speed, Power, Stroke Rate"
+                    matTooltipShowDelay="0"
                     >Performance</mat-button-toggle
                 >
                 <mat-button-toggle value="all">All</mat-button-toggle>
             </mat-button-toggle-group>
-            <label>Window size:</label>
-            <mat-slider min="2" max="6" step="1" discrete [disabled]="isAveragingSliderDisabled()">
-                <input matSliderThumb formControlName="averagingWindowSize" />
+            <span class="setting-label" id="window-size-label">Window size:</span>
+            <mat-slider min="2" max="6" step="1" discrete>
+                <input
+                    matSliderThumb
+                    [formField]="fields().averaging.windowSize"
+                    aria-labelledby="window-size-label"
+                />
             </mat-slider>
         </div>
-        <mat-divider></mat-divider>
+        <mat-divider />
         <h4>Dashboard Layout</h4>
         <app-tile-layout-editor
-            [layout]="currentEditorLayout().tileLayout"
-            [dndColumns]="currentEditorLayout().columns"
-            [dndRows]="currentEditorLayout().rows"
-            (layoutChange)="onLayoutChange($event)"
-        ></app-tile-layout-editor>
+            #layoutEditor
+            [formField]="currentLayoutField()"
+            [dndColumns]="editorGridColumns()"
+            [dndRows]="editorGridRows()"
+        />
         <div class="layout-actions">
-            <button mat-stroked-button (click)="onResetLayout()">
+            <button
+                type="button"
+                matButton="outlined"
+                [disabled]="layoutEditor.isEditingBlocked()"
+                (click)="layoutEditor.setLayout(getInitialEditorLayout())"
+            >
                 <mat-icon>restart_alt</mat-icon>
                 Reset
             </button>
-            <button mat-stroked-button (click)="onClearLayout()">
+            <button
+                type="button"
+                matButton="outlined"
+                [disabled]="layoutEditor.isEditingBlocked()"
+                (click)="layoutEditor.setLayout({ tiles: [] })"
+            >
                 <mat-icon>delete_sweep</mat-icon>
                 Clear
             </button>
@@ -55,17 +86,18 @@
                 <mat-button-toggle-group
                     [value]="editorOrientationSelection()"
                     (change)="onEditOrientationChange($event.value)"
-                    hideSingleSelectionIndicator
                 >
                     <mat-button-toggle value="landscape">Landscape</mat-button-toggle>
                     <mat-button-toggle value="portrait">Portrait</mat-button-toggle>
                 </mat-button-toggle-group>
             }
         </div>
-        <mat-divider></mat-divider>
+        <mat-divider />
         <h4>Force Curve</h4>
-        <mat-checkbox formControlName="showPeakForceInTitle">Show peak force in title</mat-checkbox>
-        <mat-checkbox formControlName="showGridLines">Show grid lines</mat-checkbox>
-        <mat-checkbox formControlName="showAxisLabels">Show axis labels</mat-checkbox>
+        <mat-checkbox [formField]="fields().forceCurve.showPeakForceInTitle"
+            >Show peak force in title</mat-checkbox
+        >
+        <mat-checkbox [formField]="fields().forceCurve.showGridLines">Show grid lines</mat-checkbox>
+        <mat-checkbox [formField]="fields().forceCurve.showAxisLabels">Show axis labels</mat-checkbox>
     </form>
 </div>

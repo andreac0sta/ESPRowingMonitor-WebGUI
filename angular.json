@@ -34,8 +34,7 @@
                             "src/manifest.webmanifest"
                         ],
                         "styles": [
-                            "src/styles.scss",
-                            "src/theme.scss"
+                            "src/styles.scss"
                         ],
                         "scripts": [],
                         "serviceWorker": "ngsw-config.json",
@@ -63,6 +62,14 @@
                             "sourceMap": true,
                             "namedChunks": true
                         },
+                        "dev-version": {
+                            "fileReplacements": [
+                                {
+                                    "replace": "src/common/data/version.ts",
+                                    "with": "src/common/data/version.dev.ts"
+                                }
+                            ]
+                        },
                         "remote": {
                             "baseHref": "/ESPRM/"
                         }
@@ -76,7 +83,7 @@
                             "buildTarget": "esp-rowing-monitor-client:build:production"
                         },
                         "development": {
-                            "buildTarget": "esp-rowing-monitor-client:build:development"
+                            "buildTarget": "esp-rowing-monitor-client:build:development,dev-version"
                         }
                     },
                     "defaultConfiguration": "development"
@@ -95,6 +102,16 @@
                         ],
                         "browsers": [
                             "chromium"
+                        ]
+                    }
+                },
+                "lint": {
+                    "builder": "@angular-eslint/builder:lint",
+                    "options": {
+                        "lintFilePatterns": [
+                            "src/**/*.ts",
+                            "src/**/*.html",
+                            "tools/**/*.ts"
                         ]
                     }
                 }
@@ -128,6 +145,9 @@
         }
     },
     "cli": {
-        "analytics": false
+        "analytics": false,
+        "schematicCollections": [
+            "angular-eslint"
+        ]
     }
 }

@@ -1,17 +1,12 @@
-import { CdkScrollable } from "@angular/cdk/scrolling";
 import { AsyncPipe } from "@angular/common";
-import {
-    ChangeDetectionStrategy,
-    Component,
-    computed,
-    Inject,
-    Signal,
-    signal,
-    viewChild,
-    WritableSignal,
-} from "@angular/core";
+import { Component, computed, inject, signal, Signal, WritableSignal } from "@angular/core";
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
+import { apply, FieldTree, form, SchemaFn, SchemaPathTree } from "@angular/forms/signals";
 import { MatButton } from "@angular/material/button";
+import {
+    MAT_BUTTON_TOGGLE_DEFAULT_OPTIONS,
+    MatButtonToggleDefaultOptions,
+} from "@angular/material/button-toggle";
 import {
     MAT_DIALOG_DATA,
     MatDialog,
@@ -25,11 +20,17 @@ import { MatTab, MatTabGroup } from "@angular/material/tabs";
 import { firstValueFrom, map, Observable, take } from "rxjs";
 
 import { IDeviceInformation } from "../../../common/ble.interfaces";
-import { IErgConnectionStatus, IRowerSettings } from "../../../common/common.interfaces";
+import {
+    IDisplayConfig,
+    IErgConnectionStatus,
+    IRowerSettings,
+    MediaQueryMatches,
+} from "../../../common/common.interfaces";
 import { ConfigManagerService } from "../../../common/services/config-manager.service";
 import { DataRecorderService } from "../../../common/services/data-recorder.service";
 import { ErgConnectionService } from "../../../common/services/ergometer/erg-connection.service";
 import { ErgSettingsService } from "../../../common/services/ergometer/erg-settings.service";
+import { RowingProfileService } from "../../../common/services/rowing-profile.service";
 import { UtilsService } from "../../../common/services/utils.service";
 import { SnackBarConfirmComponent } from "../../../common/snack-bar-confirm/snack-bar-confirm.component";
 import { BulkUploadProgressDialogComponent } from "../bulk-upload-dialog/bulk-upload-progress-dialog.component";
@@ -42,10 +43,31 @@ import {
     ExportProfileDialogResult,
 } from "../export-profile-dialog/export-profile-dialog.component";
 
-import { DisplaySettingsComponent } from "./display-settings/display-settings.component";
-import { GeneralSettingsComponent } from "./general-settings/general-settings.component";
-import { RowingSettingsComponent, RowingSettingsFormGroup } from "./rower-settings/rowing-settings.component";
+import {
+    createDisplaySettingsModel,
+    DisplaySettingsComponent,
+    displaySettingsSchema,
+} from "./display-settings/display-settings.component";
+import {
+    createGeneralSettingsModel,
+    GeneralSettingsComponent,
+    generalSettingsSchema,
+    IGeneralSettingsModel,
+} from "./general-settings/general-settings.component";
+import {
+    createRowingSettingsModel,
+    IRowingSettingsModel,
+    RowingSettingsComponent,
+    RowingSettingsFields,
+    rowingSettingsSchema,
+} from "./rower-settings/rowing-settings.component";
 import { SettingsExportService } from "./settings-export.service";
+
+interface ISettingsDialogData {
+    rowerSettings: IRowerSettings;
+    ergConnectionStatus: IErgConnectionStatus;
+    deviceInfo: IDeviceInformation;
+}
 
 enum SettingsTab {
     General = 0,
@@ -53,15 +75,48 @@ enum SettingsTab {
     Rowing = 2,
 }
 
+interface ISettingsModel {
+    general: IGeneralSettingsModel;
+    display: IDisplayConfig;
+    rowing: IRowingSettingsModel;
+}
+
+const settingsSchema =
+    (data: ISettingsDialogData): SchemaFn<ISettingsModel> =>
+    (schemaPath: SchemaPathTree<ISettingsModel>): void => {
+        apply(
+            schemaPath.general,
+            generalSettingsSchema({
+                isConnected: data.ergConnectionStatus.status === "connected",
+                isDeltaTimeLoggingSupported: data.rowerSettings.generalSettings.logDeltaTimes !== undefined,
+                isLogToSdCardSupported: data.rowerSettings.generalSettings.logToSdCard !== undefined,
+            }),
+        );
+        apply(schemaPath.display, displaySettingsSchema);
+        apply(
+            schemaPath.rowing,
+            rowingSettingsSchema({
+                isConnected: data.ergConnectionStatus.status === "connected",
+                isRuntimeSettingsEnabled:
+                    data.rowerSettings.generalSettings.isRuntimeSettingsEnabled === true,
+                isCompiledWithDouble: data.rowerSettings.generalSettings.isCompiledWithDouble === true,
+            }),
+        );
+    };
+
 @Component({
     selector: "app-settings-dialog",
     templateUrl: "./settings-dialog.component.html",
-    styleUrls: ["./settings-dialog.component.scss"],
-    changeDetection: ChangeDetectionStrategy.OnPush,
-    providers: [SettingsExportService],
+    styleUrl: "./settings-dialog.component.scss",
+    providers: [
+        SettingsExportService,
+        {
+            provide: MAT_BUTTON_TOGGLE_DEFAULT_OPTIONS,
+            useValue: { hideSingleSelectionIndicator: true } satisfies MatButtonToggleDefaultOptions,
+        },
+    ],
     imports: [
         MatDialogTitle,
-        CdkScrollable,
         MatDialogContent,
         MatDialogActions,
         MatButton,
@@ -74,11 +129,32 @@ enum SettingsTab {
     ],
 })
 export class SettingsDialogComponent {
+    private readonly dialogRef: MatDialogRef<SettingsDialogComponent> =
+        inject<MatDialogRef<SettingsDialogComponent>>(MatDialogRef);
+    private readonly utils: UtilsService = inject(UtilsService);
+    private readonly configManager: ConfigManagerService = inject(ConfigManagerService);
+    private readonly dataRecorder: DataRecorderService = inject(DataRecorderService);
+    private readonly ergSettingsService: ErgSettingsService = inject(ErgSettingsService);
+    private readonly ergConnectionService: ErgConnectionService = inject(ErgConnectionService);
+    private readonly snackBar: MatSnackBar = inject(MatSnackBar);
+    private readonly dialog: MatDialog = inject(MatDialog);
+    private readonly settingsExportService: SettingsExportService = inject(SettingsExportService);
+    private readonly rowingProfileService: RowingProfileService = inject(RowingProfileService);
+    readonly data: ISettingsDialogData = inject<ISettingsDialogData>(MAT_DIALOG_DATA);
+
     readonly SettingsTab: typeof SettingsTab = SettingsTab;
 
-    readonly rowingSettings: Signal<RowingSettingsComponent> = viewChild.required(RowingSettingsComponent);
-    readonly generalSettings: Signal<GeneralSettingsComponent> = viewChild.required(GeneralSettingsComponent);
-    readonly displaySettings: Signal<DisplaySettingsComponent> = viewChild.required(DisplaySettingsComponent);
+    readonly isRowingProfileLoaded: WritableSignal<boolean> = signal<boolean>(false);
+
+    readonly settingsModel: WritableSignal<ISettingsModel> = signal<ISettingsModel>({
+        general: createGeneralSettingsModel(
+            this.configManager.getGroup("general"),
+            this.data.rowerSettings.generalSettings,
+        ),
+        display: createDisplaySettingsModel(this.configManager.getGroup("display")),
+        rowing: createRowingSettingsModel(this.data.rowerSettings.rowingSettings),
+    });
+    readonly settingsForm: FieldTree<ISettingsModel> = form(this.settingsModel, settingsSchema(this.data));
 
     readonly isSaveButtonEnabled: Signal<boolean> = computed((): boolean => {
         const currentTab = this.currentTabIndex();
@@ -95,33 +171,37 @@ export class SettingsDialogComponent {
 
     readonly breakPoints$: Observable<boolean> = this.utils
         .breakpointHelper([[599, "max"]])
-        .pipe(map((value: { [key: string]: boolean }): boolean => value.maxW599));
+        .pipe(map((matches: MediaQueryMatches<"maxW599">): boolean => matches.maxW599));
 
     readonly currentTabIndex: WritableSignal<number> = signal<number>(0);
 
-    private readonly isGeneralFormSaveable: WritableSignal<boolean> = signal<boolean>(true);
-    private readonly isDisplayFormSaveable: WritableSignal<boolean> = signal<boolean>(true);
-    private readonly isRowingFormSaveable: WritableSignal<boolean> = signal<boolean>(true);
+    private readonly isRowingFormSaveable: Signal<boolean> = computed(
+        (): boolean =>
+            // a disabled tree skips validation and reports valid, so it has to be excluded explicitly
+            !this.settingsForm.rowing().disabled() &&
+            this.settingsForm.rowing().valid() &&
+            (this.settingsForm.rowing().dirty() || this.isRowingProfileLoaded()),
+    );
+    private readonly isGeneralFormSaveable: Signal<boolean> = computed(
+        (): boolean => this.settingsForm.general().valid() && this.settingsForm.general().dirty(),
+    );
+    private readonly isDisplayFormSaveable: Signal<boolean> = computed(
+        (): boolean => this.settingsForm.display().valid() && this.settingsForm.display().dirty(),
+    );
+
+    private readonly hasUnsavedChanges: Signal<boolean> = computed(
+        (): boolean =>
+            this.settingsForm.general().dirty() ||
+            this.settingsForm.display().dirty() ||
+            this.settingsForm.rowing().dirty() ||
+            this.isRowingProfileLoaded(),
+    );
+
+    private readonly previousApiKey: string = this.configManager.getGroup("general").intervalsIcu.apiKey;
 
     private isSaving: boolean = false;
 
-    constructor(
-        private dialogRef: MatDialogRef<SettingsDialogComponent>,
-        private utils: UtilsService,
-        private configManager: ConfigManagerService,
-        private dataRecorder: DataRecorderService,
-        private ergSettingsService: ErgSettingsService,
-        private ergConnectionService: ErgConnectionService,
-        private snackBar: MatSnackBar,
-        private dialog: MatDialog,
-        private settingsExportService: SettingsExportService,
-        @Inject(MAT_DIALOG_DATA)
-        public data: {
-            rowerSettings: IRowerSettings;
-            ergConnectionStatus: IErgConnectionStatus;
-            deviceInfo: IDeviceInformation;
-        },
-    ) {
+    constructor() {
         this.breakPoints$.pipe(takeUntilDestroyed()).subscribe((isSmallScreen: boolean): void => {
             if (isSmallScreen) {
                 this.dialogRef.updateSize("95vw");
@@ -145,21 +225,6 @@ export class SettingsDialogComponent {
                     await this.handleDialogClose();
                 }
             });
-    }
-
-    onGeneralFormValidityChange(isValid: boolean): void {
-        this.isGeneralFormSaveable.set(isValid && this.generalSettings().getForm().dirty);
-    }
-
-    onDisplayFormValidityChange(isValid: boolean): void {
-        const display = this.displaySettings();
-        this.isDisplayFormSaveable.set(isValid && (display.getForm().dirty || display.isLayoutDirty()));
-    }
-
-    onRowingFormValidityChange(isValid: boolean): void {
-        this.isRowingFormSaveable.set(
-            isValid && (this.rowingSettings().getForm().dirty || this.rowingSettings().isProfileLoaded),
-        );
     }
 
     async saveSettings(): Promise<void> {
@@ -192,7 +257,7 @@ export class SettingsDialogComponent {
     }
 
     async exportProfile(): Promise<void> {
-        if (this.rowingSettings().getForm().invalid) {
+        if (this.settingsForm.rowing().invalid()) {
             return;
         }
 
@@ -209,15 +274,8 @@ export class SettingsDialogComponent {
             return;
         }
 
-        const formValue = this.rowingSettings().getForm().getRawValue();
-
         await this.settingsExportService.exportRowerProfile(
-            {
-                machineSettings: formValue.machineSettings,
-                sensorSignalSettings: formValue.sensorSignalSettings,
-                dragFactorSettings: formValue.dragFactorSettings,
-                strokeDetectionSettings: formValue.strokeDetectionSettings,
-            },
+            this.settingsForm.rowing().value(),
             result.deviceName,
             result.modelNumber,
         );
@@ -225,10 +283,7 @@ export class SettingsDialogComponent {
 
     async handleDialogClose(): Promise<void> {
         if (
-            (!this.rowingSettings().getForm().dirty &&
-                !this.generalSettings().getForm().dirty &&
-                !this.displaySettings().getForm().dirty &&
-                !this.displaySettings().isLayoutDirty()) ||
+            !this.hasUnsavedChanges() ||
             (await firstValueFrom(
                 this.snackBar
                     .openFromComponent(SnackBarConfirmComponent, {
@@ -248,68 +303,65 @@ export class SettingsDialogComponent {
     }
 
     private async saveGeneralSettings(): Promise<void> {
-        const general = this.generalSettings();
-        const settingsForm = general.getForm();
+        const general = this.settingsForm.general;
 
-        if (settingsForm.controls.logLevel.dirty) {
-            await this.ergSettingsService.changeLogLevel(settingsForm.controls.logLevel.value);
+        if (general.logLevel().dirty()) {
+            await this.ergSettingsService.changeLogLevel(general.logLevel().value());
         }
 
-        if (settingsForm.controls.deltaTimeLogging.dirty) {
-            await this.ergSettingsService.changeDeltaTimeLogging(
-                settingsForm.controls.deltaTimeLogging.value,
-            );
+        if (general.deltaTimeLogging().dirty()) {
+            await this.ergSettingsService.changeDeltaTimeLogging(general.deltaTimeLogging().value());
         }
 
-        if (settingsForm.controls.logToSdCard.dirty) {
-            await this.ergSettingsService.changeLogToSdCard(settingsForm.controls.logToSdCard.value);
+        if (general.logToSdCard().dirty()) {
+            await this.ergSettingsService.changeLogToSdCard(general.logToSdCard().value());
         }
 
-        if (settingsForm.controls.bleMode.dirty) {
-            await this.ergSettingsService.changeBleServiceType(settingsForm.controls.bleMode.value);
+        if (general.bleMode().dirty()) {
+            await this.ergSettingsService.changeBleServiceType(general.bleMode().value());
         }
 
-        if (settingsForm.controls.heartRateMonitor.dirty) {
+        if (general.heartRateMonitor().dirty()) {
             this.configManager.setGroup("general", {
                 device: {
                     ...this.configManager.getGroup("general").device,
-                    heartRateMonitor: settingsForm.controls.heartRateMonitor.value,
+                    heartRateMonitor: general.heartRateMonitor().value(),
                 },
             });
         }
 
-        if (settingsForm.controls.autoSession.dirty) {
+        if (general.autoSession().dirty()) {
             this.configManager.setGroup("general", {
                 session: {
                     ...this.configManager.getGroup("general").session,
-                    autoSession: settingsForm.controls.autoSession.value,
+                    autoSession: general.autoSession().value(),
                 },
             });
         }
 
-        if (settingsForm.controls.autoLap.dirty || settingsForm.controls.autoLapValue.dirty) {
+        if (general.autoLap().dirty() || general.autoLapValue().dirty()) {
             this.configManager.setGroup("general", {
                 session: {
                     ...this.configManager.getGroup("general").session,
-                    autoLap: settingsForm.controls.autoLap.value,
-                    autoLapValue: settingsForm.controls.autoLapValue.value,
+                    autoLap: general.autoLap().value(),
+                    autoLapValue: general.autoLapValue().value(),
                 },
             });
         }
 
         if (
-            settingsForm.controls.intervalsApiKey.dirty ||
-            settingsForm.controls.intervalsAthleteId.dirty ||
-            settingsForm.controls.intervalsAutoUpload.dirty
+            general.intervalsApiKey().dirty() ||
+            general.intervalsAthleteId().dirty() ||
+            general.intervalsAutoUpload().dirty()
         ) {
-            const apiKey = settingsForm.controls.intervalsApiKey.value;
-            const hasApiKeyChanged = apiKey !== "" && general.hasApiKeyChanged();
+            const apiKey = general.intervalsApiKey().value();
+            const hasApiKeyChanged = apiKey !== "" && apiKey !== this.previousApiKey;
 
             this.configManager.setGroup("general", {
                 intervalsIcu: {
                     apiKey,
-                    athleteId: settingsForm.controls.intervalsAthleteId.value,
-                    autoUploadEnabled: settingsForm.controls.intervalsAutoUpload.getRawValue(),
+                    athleteId: general.intervalsAthleteId().value(),
+                    autoUploadEnabled: general.intervalsAutoUpload().value(),
                 },
             });
 
@@ -322,57 +374,43 @@ export class SettingsDialogComponent {
                 .pipe(take(1))
                 // eslint-disable-next-line rxjs-angular/prefer-takeuntil -- overlayRef.dispose() fires before afterClosed() emits, so takeUntilDestroyed would unsubscribe too early take(1) takes care of completing the observable after the first emission which on close
                 .subscribe((): void => {
-                    void this.openBulkUploadFlow(general.isFirstTimeSetup());
+                    void this.openBulkUploadFlow(this.previousApiKey === "");
                 });
         }
     }
 
     private async saveRowingSettings(): Promise<void> {
-        const rowingSettingsForm = this.rowingSettings().getForm();
-        const isProfileLoaded = this.rowingSettings().isProfileLoaded;
+        const rowing = this.settingsForm.rowing;
+        const isProfileLoaded = this.isRowingProfileLoaded();
 
-        if (rowingSettingsForm.dirty) {
-            this.rowingSettings().saveAsCustomProfile();
+        if (isProfileLoaded || rowing.machineSettings().dirty()) {
+            await this.ergSettingsService.changeMachineSettings(rowing.machineSettings().value());
         }
 
-        if (isProfileLoaded || rowingSettingsForm.controls.machineSettings.dirty) {
-            const machineSettings = rowingSettingsForm.controls.machineSettings.getRawValue();
+        await this.handleSensorAndDragSettings(rowing, isProfileLoaded);
 
-            await this.ergSettingsService.changeMachineSettings(machineSettings);
+        if (isProfileLoaded || rowing.strokeDetectionSettings().dirty()) {
+            await this.ergSettingsService.changeStrokeSettings(rowing.strokeDetectionSettings().value());
         }
 
-        await this.handleSensorAndDragSettings(rowingSettingsForm, isProfileLoaded);
-
-        if (isProfileLoaded || rowingSettingsForm.controls.strokeDetectionSettings.dirty) {
-            const strokeDetectionSettings = rowingSettingsForm.controls.strokeDetectionSettings.getRawValue();
-
-            await this.ergSettingsService.changeStrokeSettings(strokeDetectionSettings);
-        }
-
-        if (isProfileLoaded || rowingSettingsForm.dirty) {
+        if (isProfileLoaded || rowing().dirty()) {
             await this.ergSettingsService.restartDevice();
             await this.ergConnectionService.reconnect();
+        }
+
+        if (rowing().dirty()) {
+            this.rowingProfileService.saveAsCustomProfile(rowing().value());
         }
     }
 
     private saveDisplaySettings(): void {
-        const display = this.displaySettings();
-        const displaySettingsForm = display.getForm();
+        const display = this.settingsForm.display;
 
-        if (displaySettingsForm.dirty || display.isLayoutDirty()) {
-            const formValue = displaySettingsForm.getRawValue();
-
-            this.configManager.setGroup("display", {
-                general: { unitSystem: formValue.unitSystem },
-                forceCurve: {
-                    showPeakForceInTitle: formValue.showPeakForceInTitle,
-                    showGridLines: formValue.showGridLines,
-                    showAxisLabels: formValue.showAxisLabels,
-                },
-                layout: display.getLayoutConfig(),
-                averaging: display.getAveragingConfig(),
-            });
+        if (!display().dirty()) {
+            return;
         }
+
+        this.configManager.setGroup("display", display().value());
     }
 
     private async saveCurrentTabSettings(currentTabIndex: number): Promise<void> {
@@ -392,21 +430,18 @@ export class SettingsDialogComponent {
     }
 
     private async handleSensorAndDragSettings(
-        form: RowingSettingsFormGroup,
-        isLoaded: boolean,
+        rowing: RowingSettingsFields,
+        isProfileLoaded: boolean,
     ): Promise<void> {
-        const sensorSettingsForm = form.controls.sensorSignalSettings;
-        const dragSettingsForm = form.controls.dragFactorSettings;
-
-        const isSensorSettingsDirty = isLoaded || sensorSettingsForm.dirty;
-        const isDragSettingsDirty = isLoaded || dragSettingsForm.dirty;
+        const isSensorSettingsDirty = isProfileLoaded || rowing.sensorSignalSettings().dirty();
+        const isDragSettingsDirty = isProfileLoaded || rowing.dragFactorSettings().dirty();
 
         if (!isSensorSettingsDirty && !isDragSettingsDirty) {
             return;
         }
 
-        const newSensorSettings = sensorSettingsForm.getRawValue();
-        const newDragSettings = dragSettingsForm.getRawValue();
+        const newSensorSettings = rowing.sensorSignalSettings().value();
+        const newDragSettings = rowing.dragFactorSettings().value();
 
         const isRotationDebounceIncreased =
             newSensorSettings.rotationDebounceTime >

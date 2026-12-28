@@ -1,9 +1,6 @@
 import { Observable } from "rxjs";
 
-import {
-    DEFAULT_LANDSCAPE_LAYOUT,
-    DEFAULT_PORTRAIT_LAYOUT,
-} from "../app/dashboard/dashboard-tile-definitions";
+import { DEFAULT_LANDSCAPE_LAYOUT, DEFAULT_PORTRAIT_LAYOUT } from "../app/dashboard/dashboard-layouts";
 import { PlacedDashboardTile } from "../app/dashboard/dashboard.interfaces";
 
 import { BleServiceFlag, LogLevel } from "./ble.interfaces";
@@ -55,10 +52,24 @@ export interface IMediaQuery {
     2?: "width" | "height";
 }
 
+type IsUnion<T, TAll = T> = T extends unknown ? ([TAll] extends [T] ? false : true) : never;
+
+// only a query written as literals has a known key, so a wide size or a union of directions gives none
+export type MediaQueryName<TQuery extends IMediaQuery> = TQuery extends IMediaQuery
+    ? number extends TQuery[0]
+        ? never
+        : true extends IsUnion<TQuery[1]> | IsUnion<TQuery[2]>
+          ? never
+          : `${TQuery[1] extends "max" ? "max" : "min"}${TQuery[2] extends "height" ? "H" : "W"}${TQuery[0]}`
+    : never;
+
+export type MediaQueryMatches<TName extends string> = { readonly [Name in TName]: boolean };
+
 // configuration
 
 export type HeartRateMonitorMode = "ant" | "ble" | "off";
 export type UnitSystem = "metric" | "imperial";
+export type ClockFormat = "auto" | "24h" | "12h";
 export type AutoSessionMode = "off" | "autoStart" | "autoStartAndPause";
 export type AutoLapMode = "off" | "distance" | "time";
 
@@ -88,6 +99,7 @@ export interface IGeneralConfig {
 
 export interface IDisplayGeneralConfig {
     unitSystem: UnitSystem;
+    clockFormat: ClockFormat;
 }
 
 /**
@@ -150,6 +162,7 @@ export class Config {
     display: IDisplayConfig = {
         general: {
             unitSystem: "metric",
+            clockFormat: "auto",
         },
         forceCurve: {
             showPeakForceInTitle: true,
@@ -201,6 +214,7 @@ export interface ICalculatedMetrics extends Omit<IExtendedMetrics & IBaseMetrics
     strokeRate: number;
     peakForce: number;
     peakForcePositionNorm: number;
+    avgForce: number;
     distPerStroke: number;
     driveLength: number;
     handleForces: Array<number>;
@@ -290,11 +304,6 @@ export interface IStrokeDetectionSettings {
     impulseDataArrayLength: number;
     minimumPoweredTorque: number;
     minimumDragTorque: number;
-    /**
-     * @deprecated This setting is deprecated and only used for firmware versions prior to ESPRM v7.0.0.
-     * New firmware omits this property. For legacy firmware, only value 0 is allowed.
-     */
-    minimumRecoverySlopeMargin?: number;
     minimumRecoverySlope: number;
     minimumRecoveryTime: number;
     minimumDriveTime: number;
