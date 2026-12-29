@@ -88,6 +88,7 @@ describe("Concept2DisplayComponent", (): void => {
                 strokeRate: 44,
                 distance: 16 * 100,
                 distPerStroke: 8.04,
+                dragFactor: 125,
             });
             fixture.componentRef.setInput("elapseTime", 8);
             fixture.detectChanges();
@@ -99,6 +100,7 @@ describe("Concept2DisplayComponent", (): void => {
             expect(textOf("averagePace")).toBe("4:10.0");
             expect(textOf("distPerStroke")).toBe("8");
             expect(textOf("projectedDistance")).toBe("4737");
+            expect(textOf("dragFactor")).toBe("125");
         });
 
         it("should show -- placeholders when idle", (): void => {
@@ -107,6 +109,7 @@ describe("Concept2DisplayComponent", (): void => {
                 speed: 0,
                 strokeRate: 0,
                 distance: 0,
+                dragFactor: 0,
             });
             fixture.detectChanges();
 
@@ -114,6 +117,7 @@ describe("Concept2DisplayComponent", (): void => {
             expect(textOf("strokeRate")).toBe("--");
             expect(textOf("averagePace")).toBe("--");
             expect(textOf("projectedDistance")).toBe("--");
+            expect(textOf("dragFactor")).toBe("--");
         });
     });
 });

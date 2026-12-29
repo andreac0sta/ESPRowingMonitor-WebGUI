@@ -21,9 +21,13 @@
     <span class="unit stack"><span>ave</span><span>/500m</span></span>
 </div>
 
-<div class="cell" data-metric="distPerStroke">
+<div class="cell half left" data-metric="distPerStroke">
     <span class="value">{{ rowingData().distPerStroke | number: "1.0-1" }}</span>
     <span class="unit">m/stk</span>
+</div>
+<div class="cell half" data-metric="dragFactor">
+    <span class="value">{{ rowingData().dragFactor > 0 ? rowingData().dragFactor : "--" }}</span>
+    <span class="unit">drag</span>
 </div>
 
 <div class="cell" data-metric="projectedDistance">
